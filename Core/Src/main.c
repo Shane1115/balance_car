@@ -29,6 +29,7 @@
 #include "fonts.h"
 #include "mpu.h"
 #include <stdio.h>
+#include "encoder.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -104,8 +105,8 @@ int main(void)
 OLED_Init();
 MPU6050_Init();
 HAL_TIM_Base_Start_IT(&htim4); 
-
-char buf[20]; // 用于存放要显示的字符串
+Encoder_Init();
+char buf[32]; // 用于存放要显示的字符串
 uint32_t last_time = 0;
 
 char oled_buf[17];
@@ -114,40 +115,47 @@ char oled_buf[17];
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
-  {        // 第0行：加速度 X 轴（单位 g）
-				if (mpu_flag) {
-    mpu_flag = 0;
-    MPU6050_Read((MPU6050_Data *)&mpu_data);
+  { int l_cm = (int)(Encoder_GetSpeedMPS_Left()  * 100.0f);   /* 单位 cm/s */
+        int r_cm = (int)(Encoder_GetSpeedMPS_Right() * 100.0f);
 
-    // 第0行：加速度 X 轴
-    float ax = mpu_data.Accel_X / ACCEL_SENSITIVITY;
-    snprintf(oled_buf, sizeof(oled_buf), "AX:%+.2fg", ax);
-    OLED_ShowString_F6X8(0, 0, (uint8_t *)oled_buf);
+        sprintf(buf, "L:%4d R:%4d cm/s", l_cm, r_cm);
+        OLED_ShowString_F8X16(0, 0, (uint8_t *)buf);
 
-    // 第1行：加速度 Y 轴
-    float ay = mpu_data.Accel_Y / ACCEL_SENSITIVITY;
-    snprintf(oled_buf, sizeof(oled_buf), "AY:%+.2fg", ay);
-    OLED_ShowString_F6X8(1, 0, (uint8_t *)oled_buf);
+        HAL_Delay(100);         /* 100ms 刷新一次，避免刷屏闪烁 */
+		// 第0行：加速度 X 轴（单位 g）
+//				if (mpu_flag) {
+//    mpu_flag = 0;
+//    MPU6050_Read((MPU6050_Data *)&mpu_data);
 
-    // 第2行：加速度 Z 轴
-    float az = mpu_data.Accel_Z / ACCEL_SENSITIVITY;
-    snprintf(oled_buf, sizeof(oled_buf), "AZ:%+.2fg", az);
-    OLED_ShowString_F6X8(2, 0, (uint8_t *)oled_buf);
+//    // 第0行：加速度 X 轴
+//    float ax = mpu_data.Accel_X / ACCEL_SENSITIVITY;
+//    snprintf(oled_buf, sizeof(oled_buf), "AX:%+.2fg", ax);
+//    OLED_ShowString_F6X8(0, 0, (uint8_t *)oled_buf);
 
-    // 第3行：陀螺仪 X 轴（单位 °/s）
-    float gx = mpu_data.Gyro_X / GYRO_SENSITIVITY;
-    snprintf(oled_buf, sizeof(oled_buf), "GX:%+.1fd", gx);
-    OLED_ShowString_F6X8(3, 0, (uint8_t *)oled_buf);
+//    // 第1行：加速度 Y 轴
+//    float ay = mpu_data.Accel_Y / ACCEL_SENSITIVITY;
+//    snprintf(oled_buf, sizeof(oled_buf), "AY:%+.2fg", ay);
+//    OLED_ShowString_F6X8(1, 0, (uint8_t *)oled_buf);
 
-    // 第4行：陀螺仪 Y 轴
-    float gy = mpu_data.Gyro_Y / GYRO_SENSITIVITY;
-    snprintf(oled_buf, sizeof(oled_buf), "GY:%+.1fd", gy);
-    OLED_ShowString_F6X8(4, 0, (uint8_t *)oled_buf);
+//    // 第2行：加速度 Z 轴
+//    float az = mpu_data.Accel_Z / ACCEL_SENSITIVITY;
+//    snprintf(oled_buf, sizeof(oled_buf), "AZ:%+.2fg", az);
+//    OLED_ShowString_F6X8(2, 0, (uint8_t *)oled_buf);
 
-    // 第5行：陀螺仪 Z 轴
-    float gz = mpu_data.Gyro_Z / GYRO_SENSITIVITY;
-    snprintf(oled_buf, sizeof(oled_buf), "GZ:%+.1fd", gz);
-    OLED_ShowString_F6X8(5, 0, (uint8_t *)oled_buf);
+//    // 第3行：陀螺仪 X 轴（单位 °/s）
+//    float gx = mpu_data.Gyro_X / GYRO_SENSITIVITY;
+//    snprintf(oled_buf, sizeof(oled_buf), "GX:%+.1fd", gx);
+//    OLED_ShowString_F6X8(3, 0, (uint8_t *)oled_buf);
+
+//    // 第4行：陀螺仪 Y 轴
+//    float gy = mpu_data.Gyro_Y / GYRO_SENSITIVITY;
+//    snprintf(oled_buf, sizeof(oled_buf), "GY:%+.1fd", gy);
+//    OLED_ShowString_F6X8(4, 0, (uint8_t *)oled_buf);
+
+//    // 第5行：陀螺仪 Z 轴
+//    float gz = mpu_data.Gyro_Z / GYRO_SENSITIVITY;
+//    snprintf(oled_buf, sizeof(oled_buf), "GZ:%+.1fd", gz);
+//    OLED_ShowString_F6X8(5, 0, (uint8_t *)oled_buf);
 }
         
 
@@ -167,7 +175,7 @@ char oled_buf[17];
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-  }
+  
   /* USER CODE END 3 */
 
 
@@ -216,7 +224,8 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
     if (htim->Instance == TIM4) // 确认是 TIM4 触发的
     {
         timer_ms++; // 每进一次中断（1ms），计数器加 1
-				mpu_flag = 1;          // 只置标志，不做 I2C
+				mpu_flag = 1;      
+			Encoder_UpdateSpeed();  
     }
 }
 /* USER CODE END 4 */
