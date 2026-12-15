@@ -12,10 +12,10 @@ extern I2C_HandleTypeDef hi2c1;
 #define GYRO_CONFIG    0x1B
 #define ACCEL_XOUT_H   0x3B
 
-// ±2g 量程下，1g = 16384 LSB
-#define ACCEL_SENSITIVITY  16384.0f
-// ±250°/s 量程下，1°/s = 131 LSB
-#define GYRO_SENSITIVITY   131.0f
+// ±16g 量程下，1g = 2048 LSB
+#define ACCEL_SENSITIVITY  2048.0f
+// ±2000°/s 量程下，1°/s = 16.4 LSB
+#define GYRO_SENSITIVITY   16.4f
 
 typedef struct {
     int16_t Accel_X, Accel_Y, Accel_Z;

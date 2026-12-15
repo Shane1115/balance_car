@@ -11,7 +11,7 @@ void  Encoder_UpdateSpeed(void);
 
 float Encoder_GetSpeedMPS_Left(void);
 float Encoder_GetSpeedMPS_Right(void);
-float Encoder_GetSpeedRPM_Left(void);
-float Encoder_GetSpeedRPM_Right(void);
+float Encoder_GetSpeedRPS_Left(void);
+float Encoder_GetSpeedRPS_Right(void);
 
 #endif

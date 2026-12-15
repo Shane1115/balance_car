@@ -18,12 +18,12 @@ void MPU6050_Init(void) {
     data = 0x07;
     HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, SMPLRT_DIV, 1, &data, 1, 100);
     
-    // 3. 加速度量程 ±2g (灵敏度 16384 LSB/g)
-    data = 0x00;
+    // 3. 加速度量程 ±16g (灵敏度 2048 LSB/g)
+    data = 0x18;
     HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, ACCEL_CONFIG, 1, &data, 1, 100);
     
-    // 4. 陀螺仪量程 ±250°/s (灵敏度 131 LSB/(°/s))
-    data = 0x00;
+    // 4. 陀螺仪量程 ±2000°/s (灵敏度 16.4 LSB/(°/s))
+    data = 0x18;
     HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, GYRO_CONFIG, 1, &data, 1, 100);
 }
 
