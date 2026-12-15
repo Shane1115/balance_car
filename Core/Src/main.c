@@ -31,6 +31,7 @@
 #include <stdio.h>
 #include "encoder.h"
 #include "blue.h"
+#include "key.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -103,13 +104,15 @@ int main(void)
   MX_TIM3_Init();
   MX_TIM4_Init();
   MX_USART3_UART_Init();
+	
   /* USER CODE BEGIN 2 */
 OLED_Init();
 MPU6050_Init();
 HAL_TIM_Base_Start_IT(&htim4); 
 Encoder_Init();
-Slider_Init(&huart3);
+Slider_Init(&huart3); //？为什么只有滑杆
 uint8_t byte;
+Key_Init();
 HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_1);
 HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_2);
 
@@ -124,6 +127,8 @@ char oled_buf[17];
   /* USER CODE BEGIN WHILE */
   while (1){
 			MPU6050_Process();
+			Key_Process(&key1, HAL_GPIO_ReadPin(GPIOA, KEY1_Pin));
+    Key_Process(&key2, HAL_GPIO_ReadPin(GPIOA, KEY2_Pin));
 //   int l_cm = (int)(Encoder_GetSpeedRPS_Left());  
 //        int r_cm = (int)(Encoder_GetSpeedRPS_Right());
 

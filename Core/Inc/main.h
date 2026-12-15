@@ -38,6 +38,7 @@ extern "C" {
 /* USER CODE BEGIN ET */
 extern volatile uint8_t oled_flag; 
 extern volatile uint8_t mpu_flag; 
+extern volatile uint32_t timer_ms; 
 /* USER CODE END ET */
 
 /* Exported constants --------------------------------------------------------*/
