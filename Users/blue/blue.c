@@ -1,66 +1,214 @@
 #include "blue.h"
 #include "oled.h"
 
+/* ×î½üÒ»´Î½âÎö³É¹¦µÄÊý¾Ý£¬Ö÷Ñ­»·ÖÐÖ±½Ó¶ÁÈ¡ */
+volatile KeyData_t      g_key;
+volatile JoystickData_t g_joystick;
+
 static UART_HandleTypeDef *s_huart = NULL;
 
-static uint8_t  s_rx_byte;                       /* ï¿½ï¿½ï¿½Ö½Ú½ï¿½ï¿½Õ»ï¿½ï¿½ï¿½ */
-static char     s_frame[RX_FRAME_MAX];           /* ï¿½ï¿½Ö¡ï¿½ï¿½ï¿½ï¿½ */
+static uint8_t  s_rx_byte;                       /* µ¥×Ö½Ú½ÓÊÕ»º³å */
+static char     s_frame[RX_FRAME_MAX];           /* ×éÖ¡»º³å */
 static uint16_t s_idx = 0;
-static uint8_t  s_in_frame = 0;                  /* ï¿½Ç·ï¿½ï¿½ï¿½Ö¡ï¿½ï¿½ */
+static uint8_t  s_in_frame = 0;                  /* ÊÇ·ñ´¦ÓÚÖ¡ÄÚ */
 
-/* ---------- Ö¡ï¿½ï¿½ï¿½ï¿½ ---------- */
-uint8_t Slider_Parse(const char *frame, SliderData_t *out)
+/* ---------- Í¨ÓÃ£ºÐ£ÑéÊ×Î² [ ] ²¢È¥µô ---------- */
+static uint8_t Frame_Strip(const char *frame, char *buf, size_t buf_size)
 {
-    if (!frame || !out) return 0;  //ï¿½ï¿½ï¿½Ã»ï¿½Ð´ï¿½ï¿½ë£¬ï¿½ï¿½ï¿½ï¿½
+    size_t len;
 
-    size_t len = strlen(frame);
+    if (!frame || !buf) return 0;
+
+    len = strlen(frame);
     if (len < 3 || frame[0] != '[' || frame[len - 1] != ']')
-        return 0;   
-		//ï¿½ï¿½Ð§ï¿½ï¿½ï¿½ï¿½ï¿½È²ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ç¡ï¿½ï¿½ï¿½
-
-    /* È¥ï¿½ï¿½ï¿½ï¿½Î² [ ]ï¿½ï¿½ï¿½Ãµï¿½ "slider,name,value" */
-    char buf[RX_FRAME_MAX];
-    if (len - 2 >= sizeof(buf)) return 0;
-    memcpy(buf, frame + 1, len - 2);
-		//ï¿½ï¿½È¥ï¿½ï¿½ï¿½ï¿½ï¿½Äµï¿½Ò»ï¿½ï¿½ï¿½Ö·ï¿½ï¿½ï¿½Ê¼ï¿½ï¿½Öµï¿½ï¿½bufï¿½ï¿½ï¿½ï¿½Öµlen-2ï¿½ï¿½È¥ï¿½ï¿½ï¿½ï¿½Î²ï¿½Ä³ï¿½ï¿½ï¿½
-    buf[len - 2] = '\0';
-
-    /* ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ð·ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ö¶ï¿½ */
-    char *p_type = buf;
-    char *comma1 = strchr(p_type, ',');
-		//ï¿½ï¿½ï¿½ï¿½p_typeï¿½Äµï¿½Ò»ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ö¸ï¿½ï¿½
-    if (!comma1) return 0;
-    *comma1 = '\0';
-		//ï¿½ï¿½ï¿½Ã»ï¿½Ð¼ï¿½ï¿½ï¿½ï¿½ï¿½
-    char *p_name = comma1 + 1;
-    char *comma2 = strchr(p_name, ',');
-    if (!comma2) return 0;
-    *comma2 = '\0';
-	  //strchrï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ö¸ï¿½ë£¬ï¿½ï¿½ï¿½ï¿½p_nameï¿½ï¿½ï¿½ï¿½Òªï¿½Ø¸ï¿½ï¿½ï¿½ï¿½ï¿½
-
-    char *p_val = comma2 + 1;
-    if (strchr(p_val, ',')) return 0;   /* ï¿½ï¿½ï¿½ï¿½ï¿½Ö¶Î£ï¿½ï¿½ï¿½Îªï¿½Ç·ï¿½ */
-		//ï¿½ï¿½ï¿½Ü³ï¿½ï¿½Öµï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
-
-    /* ï¿½ï¿½Ò»ï¿½ï¿½ï¿½Ö¶Î±ï¿½ï¿½ï¿½Ì¶ï¿½Îª slider */
-    if (strcmp(p_type, "slider") != 0) return 0;
-
-    /* ï¿½ï¿½ï¿½Æ³ï¿½ï¿½ï¿½Ð£ï¿½ï¿½ + ï¿½ï¿½ï¿½ï¿½ */
-    if (strlen(p_name) == 0 || strlen(p_name) >= sizeof(out->name))
         return 0;
-    strcpy(out->name, p_name);
 
-    /* ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ÇºÏ·ï¿½ï¿½ï¿½ï¿½ï¿½ */
-    char *endp = NULL;
-    long v = strtol(p_val, &endp, 10);
-		//longï¿½ï¿½Îªï¿½ï¿½ï¿½ï¿½ß¼ï¿½ï¿½ï¿½ï¿½Ô£ï¿½ï¿½ï¿½ï¿½p_val,ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½10ï¿½ï¿½ï¿½Æ£ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ö¸ï¿½ï¿½Öµ
-    if (endp == p_val || *endp != '\0') return 0;
-    out->value = (int)v;
-		//×ªï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Îªvalueï¿½ï¿½ï¿½ï¿½ï¿½ï¿½int
+    if (len - 2 >= buf_size) return 0;
 
+    memcpy(buf, frame + 1, len - 2);
+    buf[len - 2] = '\0';
     return 1;
 }
-/* ---------- ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ---------- */
+
+/* ---------- »¬¸Ë½âÎö£º[slider,Ãû³Æ,ÊýÖµ] ---------- */
+uint8_t Slider_Parse(const char *frame, SliderData_t *out)
+{
+    char buf[RX_FRAME_MAX];
+    char *p_type;
+    char *comma1;
+    char *p_name;
+    char *comma2;
+    char *p_val;
+    char *endp;
+    long v;
+
+    if (!out) return 0;
+    if (!Frame_Strip(frame, buf, sizeof(buf))) return 0;
+
+    /* °´¶ººÅÇÐ·ÖÈý¸ö×Ö¶Î */
+    p_type = buf;
+    comma1 = strchr(p_type, ',');
+    if (!comma1) return 0;
+    *comma1 = '\0';
+
+    p_name = comma1 + 1;
+    comma2 = strchr(p_name, ',');
+    if (!comma2) return 0;
+    *comma2 = '\0';
+
+    p_val = comma2 + 1;
+    if (strchr(p_val, ',')) return 0;   /* ¶àÓà×Ö¶Î£¬ÅÐÎª·Ç·¨ */
+
+    /* µÚÒ»¸ö×Ö¶Î±ØÐë¹Ì¶¨Îª slider */
+    if (strcmp(p_type, "slider") != 0) return 0;
+
+    /* Ãû³Æ³¤¶ÈÐ£Ñé */
+    if (strlen(p_name) == 0 || strlen(p_name) >= sizeof(out->name))
+        return 0;
+
+    /* ²ÎÊý±ØÐëÊÇºÏ·¨ÕûÊý */
+    endp = NULL;
+    v = strtol(p_val, &endp, 10);
+    if (endp == p_val || *endp != '\0') return 0;
+
+    strcpy(out->name, p_name);
+    out->value = (int)v;
+    return 1;
+}
+
+/* ---------- °´¼ü½âÎö£º[key,°´¼üÃû,up/down] ---------- */
+uint8_t Key_Parse(const char *frame, KeyData_t *out)
+{
+    char buf[RX_FRAME_MAX];
+    char *p_type;
+    char *comma1;
+    char *p_name;
+    char *comma2;
+    char *p_state;
+
+    if (!out) return 0;
+    if (!Frame_Strip(frame, buf, sizeof(buf))) return 0;
+
+    /* °´¶ººÅÇÐ·ÖÈý¸ö×Ö¶Î */
+    p_type = buf;
+    comma1 = strchr(p_type, ',');
+    if (!comma1) return 0;
+    *comma1 = '\0';
+
+    p_name = comma1 + 1;
+    comma2 = strchr(p_name, ',');
+    if (!comma2) return 0;
+    *comma2 = '\0';
+
+    p_state = comma2 + 1;
+    if (strchr(p_state, ',')) return 0; /* ¶àÓà×Ö¶Î£¬ÅÐÎª·Ç·¨ */
+
+    /* µÚÒ»¸ö×Ö¶Î±ØÐë¹Ì¶¨Îª key */
+    if (strcmp(p_type, "key") != 0) return 0;
+
+    /* Ãû³Æ³¤¶ÈÐ£Ñé */
+    if (strlen(p_name) == 0 || strlen(p_name) >= sizeof(out->name))
+        return 0;
+
+    /* ×´Ì¬Ö»ÄÜÊÇ up »ò down */
+    if (strcmp(p_state, "up") == 0)
+        out->state = KEY_STATE_UP;
+    else if (strcmp(p_state, "down") == 0)
+        out->state = KEY_STATE_DOWN;
+    else
+        return 0;
+
+    strcpy(out->name, p_name);
+    return 1;
+}
+
+/* ---------- Ò¡¸Ë½âÎö£º[joystick,×óX,×óY,ÓÒX,ÓÒY] ---------- */
+uint8_t Joystick_Parse(const char *frame, JoystickData_t *out)
+{
+    char buf[RX_FRAME_MAX];
+    char *p_type;
+    char *p;
+    char *endp;
+    long v[4];
+    int i;
+    JoystickData_t tmp;
+
+    if (!out) return 0;
+    if (!Frame_Strip(frame, buf, sizeof(buf))) return 0;
+
+    /* µÚÒ»¸ö×Ö¶Î±ØÐë¹Ì¶¨Îª joystick */
+    p_type = buf;
+    p = strchr(p_type, ',');
+    if (!p) return 0;
+    *p = '\0';
+    if (strcmp(p_type, "joystick") != 0) return 0;
+
+    /* ÒÀ´Î½âÎö 4 ¸öÕûÊý£¬Ç°Ãæ 3 ¸öºóÃæ±ØÐë¸ú¶ººÅ */
+    p = p + 1;
+    for (i = 0; i < 4; i++) {
+        if (*p == '\0') return 0;
+
+        endp = NULL;
+        v[i] = strtol(p, &endp, 10);
+        if (endp == p) return 0;
+
+        if (i < 3) {
+            if (*endp != ',') return 0;
+            p = endp + 1;
+        } else {
+            if (*endp != '\0') return 0;
+        }
+    }
+
+    /* È«²¿Ð£ÑéÍ¨¹ýºóÒ»´ÎÐÔÐ´Èë */
+    tmp.lx = (int)v[0];
+    tmp.ly = (int)v[1];
+    tmp.rx = (int)v[2];
+    tmp.ry = (int)v[3];
+    *out = tmp;
+    return 1;
+}
+
+/* ---------- Ò»Ö¡·Ö·¢£º»¬¸Ë / °´¼ü / Ò¡¸Ë ---------- */
+static void Blue_HandleFrame(UART_HandleTypeDef *huart, const char *frame)
+{
+    SliderData_t   slider;
+    KeyData_t      key;
+    JoystickData_t joystick;
+    char echo[RX_FRAME_MAX + 16];
+    int n = -1;
+
+    if (Slider_Parse(frame, &slider)) {
+        oled_flag = 1;
+        n = snprintf(echo, sizeof(echo),
+                     "slider %s, %d\r\n",
+                     slider.name, slider.value);
+    } else if (Key_Parse(frame, &key)) {
+        oled_flag = 1;
+        g_key = key;
+        n = snprintf(echo, sizeof(echo),
+                     "key %s, %s\r\n",
+                     key.name,
+                     (key.state == KEY_STATE_DOWN) ? "down" : "up");
+    } else if (Joystick_Parse(frame, &joystick)) {
+        oled_flag = 1;
+        g_joystick = joystick;
+        n = snprintf(echo, sizeof(echo),
+                     "joystick %d, %d, %d, %d\r\n",
+                     joystick.lx, joystick.ly, joystick.rx, joystick.ry);
+    }
+
+    if (n > 0) {
+        if (n > (int)sizeof(echo)) n = (int)sizeof(echo);
+        HAL_UART_Transmit(huart, (uint8_t *)echo, (uint16_t)n, 100);
+        OLED_ShowString_F8X16(0, 0, (uint8_t *)echo);
+    } else {
+        const char *err = "ERR\r\n";
+        HAL_UART_Transmit(huart, (uint8_t *)err, 5, 100);
+    }
+}
+
+/* ---------- Æô¶¯½ÓÊÕ ---------- */
 void Slider_Init(UART_HandleTypeDef *huart)
 {
     s_huart   = huart;
@@ -68,17 +216,18 @@ void Slider_Init(UART_HandleTypeDef *huart)
     s_in_frame = 0;
     HAL_UART_Receive_IT(s_huart, &s_rx_byte, 1);
 }
-//ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ãµï¿½Ê±ï¿½ï¿½Òªï¿½ï¿½ï¿½Î£ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ä¸ï¿½uart
 
-/* ---------- ï¿½Ð¶Ï»Øµï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ö½ï¿½ï¿½ï¿½Ö¡ï¿½ï¿½ ---------- */
+/* ---------- ÖÐ¶Ï»Øµ÷£¨Öð×Ö½Ú×éÖ¡£© ---------- */
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 {
-    if (huart->Instance != s_huart->Instance) return;
+    char c;
 
-    char c = (char)s_rx_byte;
+    if (s_huart == NULL || huart->Instance != s_huart->Instance) return;
+
+    c = (char)s_rx_byte;
 
     if (c == '[') {
-        /* Ö¡ï¿½ï¿½Ê¼ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ö®Ç°ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½É¢ï¿½ï¿½ï¿½ï¿½ */
+        /* Ö¡ÆðÊ¼£¬¶ªÆúÖ®Ç°ËùÓÐÔÓÉ¢Êý¾Ý */
         s_in_frame = 1;
         s_idx = 0;
         s_frame[s_idx++] = c;
@@ -86,38 +235,21 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
         if (s_idx < RX_FRAME_MAX - 1) {
             s_frame[s_idx++] = c;
 
-            if (c == ']') {                       /* Ö¡ï¿½ï¿½ï¿½ï¿½ */
+            if (c == ']') {                  /* Ö¡½áÊø */
                 s_frame[s_idx] = '\0';
 
-                SliderData_t data;
-							
-                if (Slider_Parse(s_frame, &data)) {
-										oled_flag=1;
-                    /* ï¿½ï¿½ï¿½Ô¸ï¿½ï¿½ï¿½ï¿½Í·ï¿½ */
-                    char echo[RX_FRAME_MAX + 16];
-                    int n = snprintf(echo, sizeof(echo),
-                                     "slider %s, %d\r\n",
-                                     data.name, data.value);
-										//snprintfï¿½Ä·ï¿½ï¿½ï¿½Öµï¿½Ç¸ï¿½ï¿½Æ³ï¿½ï¿½ï¿½
-										//ï¿½ï¿½ï¿½Ã¸ï¿½ï¿½Æºï¿½ï¿½ï¿½strnpyï¿½ï¿½strcpyï¿½ï¿½memcpyï¿½ï¿½snprintf
-                    HAL_UART_Transmit(huart, (uint8_t *)echo,
-                                      (uint16_t)n, 100);
-										OLED_ShowString_F8X16(0, 0, (uint8_t *)echo);
-                } else {
-                    /* ï¿½Ç·ï¿½Ö¡ï¿½ï¿½ï¿½ï¿½Ñ¡ï¿½ï¿½ï¿½ï¿½ï¿½Ô´ï¿½ï¿½ï¿½ï¿½ï¿½Ê¾ */
-                    const char *err = "ERR\r\n";
-                    HAL_UART_Transmit(huart, (uint8_t *)err, 5, 100);
-                }
+                Blue_HandleFrame(huart, s_frame);
+
                 s_in_frame = 0;
                 s_idx      = 0;
             }
         } else {
-            /* ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Î»×´Ì¬ï¿½È´ï¿½ï¿½ï¿½Ò»ï¿½ï¿½ '[' */
+            /* Òç³ö£¬¸´Î»×´Ì¬µÈ´ýÏÂÒ»´Î '[' */
             s_in_frame = 0;
             s_idx      = 0;
         }
     }
 
-    /* ï¿½ï¿½ï¿½Â¿ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Õ£ï¿½ï¿½Î³É³ï¿½ï¿½ï¿½ï¿½Ð¶Ï½ï¿½ï¿½ï¿½ */
+    /* ÖØÐÂ¿ªÆô½ÓÊÕ£¬ÐÎ³É³ÖÐøÖÐ¶Ï½ÓÊÕ */
     HAL_UART_Receive_IT(huart, &s_rx_byte, 1);
 }

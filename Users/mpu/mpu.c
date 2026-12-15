@@ -1,9 +1,17 @@
 #include "main.h"
 #include "mpu.h"
+#include "oled.h"
+#include <stdio.h>
+#include <math.h>
 
+uint32_t last_time = 0;
+int16_t Z;
 
-
-
+MPU6050_Data mpu_data;
+float AngleAcc;
+float AngleGyro;
+float Angle;
+int num=0;
 
 // 最简初始化：唤醒 + 设置量程
 void MPU6050_Init(void) {
@@ -40,4 +48,41 @@ void MPU6050_Read(MPU6050_Data *d) {
     d->Gyro_X  = (buf[8] << 8) | buf[9];
     d->Gyro_Y  = (buf[10] << 8) | buf[11];
     d->Gyro_Z  = (buf[12] << 8) | buf[13];
+}
+
+void MPU6050_Process(){
+		mpu_flag = 0;
+    MPU6050_Read((MPU6050_Data *)&mpu_data);
+		Z=mpu_data.Accel_Z;
+    // 第0行：加速度 X 轴
+    float ax = mpu_data.Accel_X / ACCEL_SENSITIVITY;
+
+    // 第1行：加速度 Y 轴
+    float ay = mpu_data.Accel_Y / ACCEL_SENSITIVITY;
+		num++;
+
+    // 第2行：加速度 Z 轴
+    float az = (mpu_data.Accel_Z) / ACCEL_SENSITIVITY;
+		Z=(mpu_data.Accel_Z +Z)/2-2048;
+					
+    //灵敏度等于32768/量程
+    
+    // 第3行：陀螺仪 X 轴（单位 °/s）
+    float gx = mpu_data.Gyro_X / GYRO_SENSITIVITY;
+    
+
+    // 第4行：陀螺仪 Y 轴
+    float gy = mpu_data.Gyro_Y / GYRO_SENSITIVITY;
+    
+
+    // 第5行：陀螺仪 Z 轴
+    float gz = mpu_data.Gyro_Z / GYRO_SENSITIVITY;
+		
+		AngleAcc =atan2(ax,az)/3.14159*180-5;
+		AngleGyro = Angle + gy *0.001;
+		
+		float Alpha =0.005;
+		Angle = Alpha * AngleAcc + (1 - Alpha ) * AngleGyro;
+		
+		
 }

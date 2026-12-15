@@ -52,7 +52,7 @@
 
 /* USER CODE BEGIN PV */
 volatile uint32_t timer_ms = 0; 
-MPU6050_Data mpu_data;
+
 volatile uint8_t mpu_flag = 0;
 volatile uint8_t oled_flag=0; 
 /* USER CODE END PV */
@@ -112,87 +112,68 @@ Slider_Init(&huart3);
 uint8_t byte;
 HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_1);
 HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_2);
+
+char oled_buf[17];
 //__HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 50);
 //__HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_2, 50);
-char buf[32]; // ï¿½ï¿½ï¿½Ú´ï¿½ï¿½Òªï¿½ï¿½Ê¾ï¿½ï¿½ï¿½Ö·ï¿½ï¿½ï¿½
-uint32_t last_time = 0;
-int16_t Z;
-char oled_buf[17];
+
+
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1){
-		if (HAL_UART_Receive(&huart3, &byte, 1, 1000) == HAL_OK)
-        {
-            /* Ô­ï¿½ï¿½ï¿½Ø·ï¿½ï¿½ï¿½ï¿½Ö½ï¿½ */
-            HAL_UART_Transmit(&huart3, &byte, 1, 1000);
-				}
+			MPU6050_Process();
 //   int l_cm = (int)(Encoder_GetSpeedRPS_Left());  
 //        int r_cm = (int)(Encoder_GetSpeedRPS_Right());
 
 //        sprintf(buf, "L:%4d R:%4d", l_cm, r_cm);
 //        OLED_ShowString_F8X16(0, 0, (uint8_t *)buf);
 
-//        HAL_Delay(100);         /* 100ms Ë¢ï¿½ï¿½Ò»ï¿½Î£ï¿½ï¿½ï¿½ï¿½ï¿½Ë¢ï¿½ï¿½ï¿½ï¿½Ë¸ */
-		// ï¿½ï¿½0ï¿½Ð£ï¿½ï¿½ï¿½ï¿½Ù¶ï¿½ X ï¿½á£¨ï¿½ï¿½Î» gï¿½ï¿½
-//				if (mpu_flag) {
-//    mpu_flag = 0;
-//    MPU6050_Read((MPU6050_Data *)&mpu_data);
-//		Z=mpu_data.Accel_Z;
-//    // ï¿½ï¿½0ï¿½Ð£ï¿½ï¿½ï¿½ï¿½Ù¶ï¿½ X ï¿½ï¿½
-//    float ax = mpu_data.Accel_X / ACCEL_SENSITIVITY;
-//    snprintf(oled_buf, sizeof(oled_buf), "AX:%+.2fg", ax);
-//    OLED_ShowString_F6X8(0, 0, (uint8_t *)oled_buf);
+//        HAL_Delay(100);         /* 100ms Ë¢ÐÂÒ»´Î£¬·ÀÖ¹Ë¢ÐÂÉÁË¸ */
+		// µÚ0ÐÐ£º¼ÓËÙ¶È X Öá£¨µ¥Î» g£©
+				if (mpu_flag) {
+//    snprintf(oled_buf, sizeof(oled_buf), "%+.2fg", ax);
+//OLED_ShowString_F8X16(0, 0, (uint8_t *)oled_buf);
 
-//    // ï¿½ï¿½1ï¿½Ð£ï¿½ï¿½ï¿½ï¿½Ù¶ï¿½ Y ï¿½ï¿½
-//    float ay = mpu_data.Accel_Y / ACCEL_SENSITIVITY;
-//    snprintf(oled_buf, sizeof(oled_buf), "AY:%+.2fg", ay);
-//    OLED_ShowString_F6X8(1, 0, (uint8_t *)oled_buf);
+snprintf(oled_buf, sizeof(oled_buf), "%d", num);
+OLED_ShowString_F8X16(1, 0, (uint8_t *)oled_buf);
 
-//    // ï¿½ï¿½2ï¿½Ð£ï¿½ï¿½ï¿½ï¿½Ù¶ï¿½ Z ï¿½ï¿½
-//    float az = (mpu_data.Accel_Z-330) / ACCEL_SENSITIVITY;
-//		Z=(mpu_data.Accel_Z +Z)/2-2048;
-//		snprintf(oled_buf, sizeof(oled_buf), "AZ:%d", Z);
-//    OLED_ShowString_F6X8(6, 0, (uint8_t *)oled_buf);
-//					
-//					//ï¿½ï¿½ï¿½ï¿½ï¿½Èµï¿½ï¿½ï¿½32768/ï¿½ï¿½ï¿½ï¿½
-//    snprintf(oled_buf, sizeof(oled_buf), "AZ:%+.2fg", az);
-//    OLED_ShowString_F6X8(2, 0, (uint8_t *)oled_buf);
+//snprintf(oled_buf, sizeof(oled_buf), "%+.2fg", az);
+//OLED_ShowString_F8X16(2, 0, (uint8_t *)oled_buf);
 
-//    // ï¿½ï¿½3ï¿½Ð£ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ X ï¿½á£¨ï¿½ï¿½Î» ï¿½ï¿½/sï¿½ï¿½
-//    float gx = mpu_data.Gyro_X / GYRO_SENSITIVITY;
-//    snprintf(oled_buf, sizeof(oled_buf), "GX:%+.1fd", gx);
-//    OLED_ShowString_F6X8(3, 0, (uint8_t *)oled_buf);
+// ÍÓÂÝÒÇ X Öá£¨Ô­´úÂëÎ´ÏÔÊ¾£©
+// snprintf(oled_buf, sizeof(oled_buf), "%+.1fd", gx);
+// OLED_ShowString_F8X16(0, 7, (uint8_t *)oled_buf);
 
-//    // ï¿½ï¿½4ï¿½Ð£ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Y ï¿½ï¿½
-//    float gy = mpu_data.Gyro_Y / GYRO_SENSITIVITY;
-//    snprintf(oled_buf, sizeof(oled_buf), "GY:%+.1fd", gy);
-//    OLED_ShowString_F6X8(4, 0, (uint8_t *)oled_buf);
+snprintf(oled_buf, sizeof(oled_buf), "%+d", (mpu_data.Accel_Y)-20);
+OLED_ShowString_F8X16(1, 7, (uint8_t *)oled_buf);
 
-//    // ï¿½ï¿½5ï¿½Ð£ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Z ï¿½ï¿½
-//    float gz = mpu_data.Gyro_Z / GYRO_SENSITIVITY;
-//    snprintf(oled_buf, sizeof(oled_buf), "GZ:%+.1fd", gz);
-//    OLED_ShowString_F6X8(5, 0, (uint8_t *)oled_buf);
-//		HAL_Delay(100);
+// ÍÓÂÝÒÇ Z Öá£¨Ô­´úÂëÎ´ÏÔÊ¾£©
+// snprintf(oled_buf, sizeof(oled_buf), "%+.1fd", gz);
+// OLED_ShowString_F8X16(2, 7, (uint8_t *)oled_buf);
+		
+		snprintf(oled_buf, sizeof(oled_buf), "%+.1fd", Angle);
+    OLED_ShowString_F8X16(0, 7, (uint8_t *)oled_buf);
+		
+		//atanºÍatan2
+		snprintf(oled_buf, sizeof(oled_buf), "%+.1f", AngleAcc);
+    OLED_ShowString_F8X16(3, 0, (uint8_t *)oled_buf);
+		
+		snprintf(oled_buf, sizeof(oled_buf), "%+.1f", AngleGyro);
+    OLED_ShowString_F8X16(3, 7, (uint8_t *)oled_buf);
 }
         
 
 
-//		if (time_ms - last_time >= 1000) { // Ã¿ 1000ms (1ï¿½ï¿½) ï¿½ï¿½ï¿½ï¿½Ò»ï¿½ï¿½ï¿½ï¿½Ä»
-//        last_time = time_ms;
-//        // ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½×ªï¿½ï¿½Îªï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ö±ï¿½ï¿½ï¿½ï¿½Ê¾ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
-//        // ï¿½ï¿½ï¿½ï¿½Ê¹ï¿½ï¿½ sprintf ï¿½ï¿½ time_ms ï¿½ï¿½Ê½ï¿½ï¿½ï¿½ï¿½ buf ï¿½ï¿½
-//        sprintf(buf, "Time:%u ms", time_ms);
-//        // ï¿½ï¿½ï¿½ï¿½ï¿½Ã»ï¿½ï¿½á¹©ï¿½Äºï¿½ï¿½ï¿½ï¿½ï¿½Ê¾
-//        OLED_ShowString_F8X16(0, 0, (uint8_t *)buf);
-//  /* ï¿½ï¿½È¡ï¿½ï¿½Ç°ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Öµï¿½ï¿½Ç¿×ªÎª int16_t ï¿½ï¿½Îªï¿½ï¿½ï¿½Ô¶ï¿½ï¿½ï¿½ï¿½ï¿½ 65535 ï¿½ï¿½ï¿½Æ£ï¿½ï¿½ï¿½ï¿½ï¿½×ªï¿½ï¿½ */
+		
+//  /* ¶ÁÈ¡µ±Ç°¼ÆÊýÆ÷Öµ¡£Ç¿×ªÎª int16_t ÊÇÎªÁË×Ô¶¯´¦Àí 65535 »ØÈÆ£¨Õý·´×ª£© */
 
     /* USER CODE END WHILE */
     /* USER CODE BEGIN 3 */
   }
     /* USER CODE END WHILE */
-
+}
     /* USER CODE BEGIN 3 */
   
   /* USER CODE END 3 */
@@ -240,11 +221,16 @@ void SystemClock_Config(void)
 /* USER CODE BEGIN 4 */
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 {
-    if (htim->Instance == TIM4) // È·ï¿½ï¿½ï¿½ï¿½ TIM4 ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
+    if (htim->Instance == TIM4) // È·ÈÏÕâÊÇ TIM4 ¶¨Ê±Æ÷
     {
-        timer_ms++; // Ã¿ï¿½ï¿½Ò»ï¿½ï¿½ï¿½Ð¶Ï£ï¿½1msï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ 1
-				mpu_flag = 1;      
+        timer_ms++; // Ã¿²úÉúÒ»´ÎÖÐ¶Ï£¬1ms¼ÆÊýÆ÷¼Ó1
+				
 			Encoder_UpdateSpeed();  
+			if (timer_ms % 100 == 0) // Ã¿ 100ms Ö´ÐÐÒ»´Î
+    {
+        mpu_flag = 1;
+    }
+			
     }
 }
 /* USER CODE END 4 */

@@ -24,5 +24,12 @@ typedef struct {
 
 void MPU6050_Init(void);
 void MPU6050_Read(MPU6050_Data *d);
+void MPU6050_Process(void);
+
+extern float AngleAcc;
+extern float AngleGyro;
+extern float Angle;
+extern int num;
+extern MPU6050_Data mpu_data;
 
 #endif
