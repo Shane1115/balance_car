@@ -49,14 +49,14 @@ void Key_EmitEvent(KeyObj *k, KeyEvent ev)
     if (k == &key1) {
         switch (ev) {
         case KEY_EVENT_SHORT:
-            Key_PwmStep(TIM_CHANNEL_1, &pwm1, 10);
+            start_flag=1;
             break;
         case KEY_EVENT_LONG:
             // key1 ³¤°´
             break;
         case KEY_EVENT_DOUBLE:
             // key1 Ë«»÷
-            Key_PwmStep(TIM_CHANNEL_2, &pwm2, 10);
+            
             break;
         default:
             break;

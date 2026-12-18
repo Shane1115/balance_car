@@ -3,6 +3,8 @@
 #include "oled.h"
 #include <stdio.h>
 #include <math.h>
+#include "pid.h"
+#include "key.h"
 
 uint32_t last_time = 0;
 int16_t Z;
@@ -10,7 +12,7 @@ int16_t Z;
 MPU6050_Data mpu_data;
 float AngleAcc;
 float AngleGyro;
-float Angle;
+float Angle=0;
 int num=0;
 
 // 最简初始化：唤醒 + 设置量程
@@ -53,7 +55,7 @@ void MPU6050_Read(MPU6050_Data *d) {
 void MPU6050_Process(){
 		mpu_flag = 0;
     MPU6050_Read((MPU6050_Data *)&mpu_data);
-		Z=mpu_data.Accel_Z;
+		
     // 第0行：加速度 X 轴
     float ax = mpu_data.Accel_X / ACCEL_SENSITIVITY;
 
@@ -63,7 +65,7 @@ void MPU6050_Process(){
 
     // 第2行：加速度 Z 轴
     float az = (mpu_data.Accel_Z) / ACCEL_SENSITIVITY;
-		Z=(mpu_data.Accel_Z +Z)/2-2048;
+		
 					
     //灵敏度等于32768/量程
     
@@ -73,16 +75,25 @@ void MPU6050_Process(){
 
     // 第4行：陀螺仪 Y 轴
     float gy = mpu_data.Gyro_Y / GYRO_SENSITIVITY;
+		
+		
     
 
     // 第5行：陀螺仪 Z 轴
     float gz = mpu_data.Gyro_Z / GYRO_SENSITIVITY;
 		
-		AngleAcc =atan2(ax,az)/3.14159*180-5;
-		AngleGyro = Angle + gy *0.001;
+		AngleAcc =atan2(ax,az)/3.14159*180;
 		
-		float Alpha =0.005;
+		
+		AngleGyro = Angle + gy *0.05;
+		
+		float Alpha =0.01;
 		Angle = Alpha * AngleAcc + (1 - Alpha ) * AngleGyro;
+		
+//    if (Angle > 50 || Angle < -50){
+//      start_flag=0;
+//    }
+		PID_Process();
 		
 		
 }

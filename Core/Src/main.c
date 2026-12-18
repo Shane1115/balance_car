@@ -56,6 +56,7 @@ volatile uint32_t timer_ms = 0;
 
 volatile uint8_t mpu_flag = 0;
 volatile uint8_t oled_flag=0; 
+volatile uint8_t start_flag=0; 
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -126,9 +127,10 @@ char oled_buf[17];
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1){
-			MPU6050_Process();
+			
 			Key_Process(&key1, HAL_GPIO_ReadPin(GPIOA, KEY1_Pin));
     Key_Process(&key2, HAL_GPIO_ReadPin(GPIOA, KEY2_Pin));
+    
 //   int l_cm = (int)(Encoder_GetSpeedRPS_Left());  
 //        int r_cm = (int)(Encoder_GetSpeedRPS_Right());
 
@@ -152,21 +154,21 @@ OLED_ShowString_F8X16(1, 0, (uint8_t *)oled_buf);
 // OLED_ShowString_F8X16(0, 7, (uint8_t *)oled_buf);
 
 snprintf(oled_buf, sizeof(oled_buf), "%+d", (mpu_data.Accel_Y)-20);
-OLED_ShowString_F8X16(1, 7, (uint8_t *)oled_buf);
+OLED_ShowString_F8X16(3, 7, (uint8_t *)oled_buf);
 
 // 陀螺仪 Z 轴（原代码未显示）
 // snprintf(oled_buf, sizeof(oled_buf), "%+.1fd", gz);
 // OLED_ShowString_F8X16(2, 7, (uint8_t *)oled_buf);
 		
-		snprintf(oled_buf, sizeof(oled_buf), "%+.1fd", Angle);
+		snprintf(oled_buf, sizeof(oled_buf), "%+.1f", Angle);
     OLED_ShowString_F8X16(0, 7, (uint8_t *)oled_buf);
 		
 		//atan和atan2
-		snprintf(oled_buf, sizeof(oled_buf), "%+.1f", AngleAcc);
-    OLED_ShowString_F8X16(3, 0, (uint8_t *)oled_buf);
+		snprintf(oled_buf, sizeof(oled_buf), "A %+.1f", AngleAcc);
+    OLED_ShowString_F8X16(1, 7, (uint8_t *)oled_buf);
 		
-		snprintf(oled_buf, sizeof(oled_buf), "%+.1f", AngleGyro);
-    OLED_ShowString_F8X16(3, 7, (uint8_t *)oled_buf);
+		snprintf(oled_buf, sizeof(oled_buf), "G %+.1f", AngleGyro);
+    OLED_ShowString_F8X16(2, 7, (uint8_t *)oled_buf);
 }
         
 
@@ -229,7 +231,16 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
     if (htim->Instance == TIM4) // 确认这是 TIM4 定时器
     {
         timer_ms++; // 每产生一次中断，1ms计数器加1
+		if (timer_ms % 10 == 0) // 每 10ms 执行一次
+    {
+      if (start_flag){
 				
+      HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);
+      MPU6050_Process();
+      
+    }
+        
+    }
 			Encoder_UpdateSpeed();  
 			if (timer_ms % 100 == 0) // 每 100ms 执行一次
     {
