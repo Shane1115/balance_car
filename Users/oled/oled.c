@@ -268,7 +268,33 @@ void OLED_ShowString(uint8_t y, uint8_t x, uint8_t *string_data, uint8_t textsiz
   */
 void OLED_ShowString_F8X16(uint8_t line, uint8_t offset, uint8_t *string_data)
 {
-    OLED_ShowString(line * 2, offset * 8, string_data, TEXTSIZE_F8X16);
+    static uint8_t page_buf[128];   /* 一行 16 个 8x16 字符的一页数据 */
+    uint8_t len = 0;
+    uint8_t i;
+    uint8_t page;
+    uint32_t addr;
+
+    if (line > 3 || offset > 15 || string_data == 0)
+        return;
+
+    while (string_data[len] != '\0' && len < 16)
+        len++;
+    if (len > 16 - offset)
+        len = 16 - offset;
+    if (len == 0)
+        return;
+
+    /* 整行按页一次性发送，避免逐字节 I2C 传输长时间占用主循环 */
+    for (page = 0; page < 2; page++)
+    {
+        for (i = 0; i < len; i++)
+        {
+            addr = (uint32_t)(string_data[i] - 32);
+            memcpy(&page_buf[i * 8], &ascii_code_8x16[addr][page * 8], 8);
+        }
+        OLED_SetPos(line * 2 + page, offset * 8);
+        OLED_WriteBuffer(OLED_WR_DATA, page_buf, (uint32_t)len * 8);
+    }
 }
 
 /**
@@ -309,5 +335,4 @@ void OLED_ClearLine(uint8_t line)
 }
 
 /*********************************************END OF FILE**********************/
-
 

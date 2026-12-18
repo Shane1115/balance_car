@@ -24,6 +24,7 @@ typedef struct {
 
 void MPU6050_Init(void);
 void MPU6050_Read(MPU6050_Data *d);
+void MPU6050_CalibrateGyro(void);
 void MPU6050_Process(void);
 
 extern float AngleAcc;
@@ -31,5 +32,7 @@ extern float AngleGyro;
 extern float Angle;
 extern int num;
 extern MPU6050_Data mpu_data;
+/* 静止校准备得到的陀螺仪零偏，单位 °/s */
+extern float GyroOffset_X, GyroOffset_Y, GyroOffset_Z;
 
 #endif

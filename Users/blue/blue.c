@@ -1,5 +1,6 @@
 #include "blue.h"
 #include "oled.h"
+#include "pid.h"
 
 /* 最近一次解析成功的数据，主循环中直接读取 */
 volatile KeyData_t      g_key;
@@ -179,19 +180,30 @@ static void Blue_HandleFrame(UART_HandleTypeDef *huart, const char *frame)
     int n = -1;
 
     if (Slider_Parse(frame, &slider)) {
-        oled_flag = 1;
+				
+			if (strcmp(slider.name, "Kp") ==0) {
+				Kp=slider.value / 100.00;
+			}
+			else if (strcmp(slider.name, "Ki") == 0) {
+				Ki=slider.value /100.00;
+			}
+			else if (strcmp(slider.name, "Kd") == 0) {
+				Kd=slider.value /100.00;
+			}
+			
         n = snprintf(echo, sizeof(echo),
                      "slider %s, %d\r\n",
                      slider.name, slider.value);
+       
     } else if (Key_Parse(frame, &key)) {
-        oled_flag = 1;
+        
         g_key = key;
         n = snprintf(echo, sizeof(echo),
                      "key %s, %s\r\n",
                      key.name,
                      (key.state == KEY_STATE_DOWN) ? "down" : "up");
     } else if (Joystick_Parse(frame, &joystick)) {
-        oled_flag = 1;
+        
         g_joystick = joystick;
         n = snprintf(echo, sizeof(echo),
                      "joystick %d, %d, %d, %d\r\n",
@@ -201,7 +213,7 @@ static void Blue_HandleFrame(UART_HandleTypeDef *huart, const char *frame)
     if (n > 0) {
         if (n > (int)sizeof(echo)) n = (int)sizeof(echo);
         HAL_UART_Transmit(huart, (uint8_t *)echo, (uint16_t)n, 100);
-        OLED_ShowString_F8X16(0, 0, (uint8_t *)echo);
+//        OLED_ShowString_F8X16(0, 0, (uint8_t *)echo);
     } else {
         const char *err = "ERR\r\n";
         HAL_UART_Transmit(huart, (uint8_t *)err, 5, 100);

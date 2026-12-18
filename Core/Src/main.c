@@ -32,6 +32,8 @@
 #include "encoder.h"
 #include "blue.h"
 #include "key.h"
+#include "pid.h"
+#include "motor.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -139,12 +141,31 @@ char oled_buf[17];
 
 //        HAL_Delay(100);         /* 100ms 刷新一次，防止刷新闪烁 */
 		// 第0行：加速度 X 轴（单位 g）
-				if (mpu_flag) {
+    if (mpu_flag) {
+        mpu_flag = 0;
+        MPU6050_Process();   // 主循环中读取 MPU6050、更新角度并执行 PID
+
+        if (Angle > 30.0f || Angle < -30.0f) {
+            Motor_Stop();
+        } else {
+            Motor_Process();
+            Motor_SetBoth(-LeftPWM, -RightPWM);
+        }
+    }
+
+    if (oled_flag) {
+        oled_flag = 0;
 //    snprintf(oled_buf, sizeof(oled_buf), "%+.2fg", ax);
 //OLED_ShowString_F8X16(0, 0, (uint8_t *)oled_buf);
 
-snprintf(oled_buf, sizeof(oled_buf), "%d", num);
+snprintf(oled_buf, sizeof(oled_buf), "p %.2f", Kp);
+OLED_ShowString_F8X16(0, 0, (uint8_t *)oled_buf);
+			
+snprintf(oled_buf, sizeof(oled_buf), "i %.2f", Ki);
 OLED_ShowString_F8X16(1, 0, (uint8_t *)oled_buf);
+			
+			snprintf(oled_buf, sizeof(oled_buf), "d %.2f", Kd);
+OLED_ShowString_F8X16(2, 0, (uint8_t *)oled_buf);
 
 //snprintf(oled_buf, sizeof(oled_buf), "%+.2fg", az);
 //OLED_ShowString_F8X16(2, 0, (uint8_t *)oled_buf);
@@ -153,7 +174,7 @@ OLED_ShowString_F8X16(1, 0, (uint8_t *)oled_buf);
 // snprintf(oled_buf, sizeof(oled_buf), "%+.1fd", gx);
 // OLED_ShowString_F8X16(0, 7, (uint8_t *)oled_buf);
 
-snprintf(oled_buf, sizeof(oled_buf), "%+d", (mpu_data.Accel_Y)-20);
+snprintf(oled_buf, sizeof(oled_buf), "A %+.1f", Actual);
 OLED_ShowString_F8X16(3, 7, (uint8_t *)oled_buf);
 
 // 陀螺仪 Z 轴（原代码未显示）
@@ -164,10 +185,10 @@ OLED_ShowString_F8X16(3, 7, (uint8_t *)oled_buf);
     OLED_ShowString_F8X16(0, 7, (uint8_t *)oled_buf);
 		
 		//atan和atan2
-		snprintf(oled_buf, sizeof(oled_buf), "A %+.1f", AngleAcc);
+		snprintf(oled_buf, sizeof(oled_buf), "T %+.1f", Target);
     OLED_ShowString_F8X16(1, 7, (uint8_t *)oled_buf);
 		
-		snprintf(oled_buf, sizeof(oled_buf), "G %+.1f", AngleGyro);
+		snprintf(oled_buf, sizeof(oled_buf), "O %+.1f", Out);
     OLED_ShowString_F8X16(2, 7, (uint8_t *)oled_buf);
 }
         
@@ -231,22 +252,18 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
     if (htim->Instance == TIM4) // 确认这是 TIM4 定时器
     {
         timer_ms++; // 每产生一次中断，1ms计数器加1
-		if (timer_ms % 10 == 0) // 每 10ms 执行一次
-    {
-      if (start_flag){
-				
-      HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);
-      MPU6050_Process();
-      
-    }
-        
-    }
-			Encoder_UpdateSpeed();  
-			if (timer_ms % 100 == 0) // 每 100ms 执行一次
-    {
-        mpu_flag = 1;
-    }
-			
+
+        Encoder_UpdateSpeed();
+
+        if (timer_ms % 10 == 0) // 每 10ms 置一次标志，在 main 中读取 MPU6050
+        {
+            HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);
+            mpu_flag = 1;
+        }
+        if (timer_ms % 200 == 0) // 每 200ms 置一次屏幕刷新标志
+        {
+            oled_flag = 1;
+        }
     }
 }
 /* USER CODE END 4 */
