@@ -191,6 +191,7 @@ static void Blue_HandleFrame(UART_HandleTypeDef *huart, const char *frame)
 				Kd=slider.value /100.00;
 			}
 			
+			
         n = snprintf(echo, sizeof(echo),
                      "slider %s, %d\r\n",
                      slider.name, slider.value);

@@ -11,8 +11,8 @@ extern "C" {
  * >0 正转，<0 反转，0 停止
  * 绝对值即 PWM 比较值（TIM2 ARR = 100）
  */
-#define MOTOR_SPEED_MIN     (-50)
-#define MOTOR_SPEED_MAX     (50)
+#define MOTOR_SPEED_MIN     (-100)
+#define MOTOR_SPEED_MAX     (100)
 
 extern	int16_t LeftPWM,RightPWM;
 extern int16_t AvePWM , DifPWM;

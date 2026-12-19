@@ -145,7 +145,7 @@ char oled_buf[17];
         mpu_flag = 0;
         MPU6050_Process();   // 主循环中读取 MPU6050、更新角度并执行 PID
 
-        if (Angle > 30.0f || Angle < -30.0f) {
+        if (Angle > 50.0f || Angle < -50.0f) {
             Motor_Stop();
         } else {
             Motor_Process();
