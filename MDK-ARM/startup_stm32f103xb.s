@@ -57,7 +57,7 @@ __heap_limit
                 EXPORT  __Vectors_End
                 EXPORT  __Vectors_Size
 
-__Vectors       DCD     __initial_sp               ; Top of Stack
+__Vectors       DCD     __initial_sp;               ; Top of Stack
                 DCD     Reset_Handler              ; Reset Handler
                 DCD     NMI_Handler                ; NMI Handler
                 DCD     HardFault_Handler          ; Hard Fault Handler
@@ -286,7 +286,7 @@ USBWakeUp_IRQHandler
                 
                  ELSE
                 
-                 IMPORT  __use_two_region_memory
+                 IMPORT  __use_two_region_memory;
                  EXPORT  __user_initial_stackheap
                  
 __user_initial_stackheap

@@ -3,7 +3,7 @@
 #include "mpu.h"
 
 float Actual, Target, Out;
-float Ki =0 , Kd = 0, Kp = 3;
+float Ki =0 , Kd = 0, Kp = 2;
 float Error0, Error1, ErrorInt;
 
 

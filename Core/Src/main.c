@@ -190,6 +190,8 @@ OLED_ShowString_F8X16(3, 7, (uint8_t *)oled_buf);
 		
 		snprintf(oled_buf, sizeof(oled_buf), "O %+.1f", Out);
     OLED_ShowString_F8X16(2, 7, (uint8_t *)oled_buf);
+		//printf("[plot,%f]",Angle);
+		
 }
         
 
@@ -265,6 +267,22 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
             oled_flag = 1;
         }
     }
+}
+
+int fputc(int ch, FILE *f)
+{
+    // 加一个简单的超时计数，防止死等
+    uint32_t timeout = 0xFFFF;
+    
+    // 等待发送数据寄存器空（TXE）
+    while (__HAL_UART_GET_FLAG(&huart3, UART_FLAG_TXE) == RESET) {
+        if (--timeout == 0) break; // 超时退出，避免卡死
+    }
+    
+    // 直接写数据寄存器
+    huart3.Instance->DR = (uint8_t)ch;
+    
+    return ch;
 }
 /* USER CODE END 4 */
 
