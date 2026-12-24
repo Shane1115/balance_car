@@ -77,6 +77,7 @@ void MPU6050_CalibrateGyro(void) {
         sum_z += d.Gyro_Z;
         HAL_Delay(2);
     }
+    //这里先求和，下面再除以求和次数
 
     GyroOffset_X = (float)sum_x / GYRO_CALIB_SAMPLES / GYRO_SENSITIVITY;
     GyroOffset_Y = (float)sum_y / GYRO_CALIB_SAMPLES / GYRO_SENSITIVITY;
@@ -134,4 +135,6 @@ void MPU6050_Process(void) {
     (void)ay;
     (void)gx;
     (void)gz;
+
+    //把变量强制转换为 void 类型，意思是"我声明了这个变量，但故意不用它"
 }
