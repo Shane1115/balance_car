@@ -20,7 +20,7 @@ float GyroOffset_Z = 0.0f;
 
 #define GYRO_CALIB_SAMPLES 500
 /* 互补滤波时间常数（秒）：越小响应越快，但加速度计噪声影响越大 */
-#define ANGLE_FILTER_TAU 0.05f
+#define ANGLE_FILTER_TAU 0.99f
 
 // 最简初始化：唤醒 + 设置量程
 void MPU6050_Init(void) {
@@ -126,7 +126,7 @@ void MPU6050_Process(void) {
         dt = 0.005f;   // 首次调用或异常时按 5ms (200Hz) 处理
     }
 
-    AngleAcc = atan2f(ax, az) / 3.14159265f * 180.0f - 5.0f;
+    AngleAcc = - atan2f(ax, az) / 3.14159265f * 180.0f +0.5f;
 
     AngleGyro = Angle + gy * dt;
 

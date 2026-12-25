@@ -43,7 +43,7 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define OLED_DEBUG_ENABLE 0   /* 0：运行时关闭 OLED 刷新，避免 I2C 阻塞控制；调试时可改为 1 */
+#define OLED_DEBUG_ENABLE 1   /* 0：运行时关闭 OLED 刷新，避免 I2C 阻塞控制；调试时可改为 1 */
 
 /* USER CODE END PD */
 
@@ -57,7 +57,6 @@
 /* USER CODE BEGIN PV */
 volatile uint32_t timer_ms = 0; 
 
-volatile uint8_t mpu_flag = 0;
 volatile uint8_t oled_flag=0; 
 volatile uint8_t start_flag=0; 
 /* USER CODE END PV */
@@ -142,13 +141,12 @@ char oled_buf[17];
 
 //        HAL_Delay(100);         /* 100ms 刷新一次，防止刷新闪烁 */
 		// 第0行：加速度 X 轴（单位 g）
-    if (mpu_flag) {
-        mpu_flag = 0;
+    
 			
-        MPU6050_Process();   // 主循环中读取 MPU6050、更新角度并执行 PID
+        
 
         
-    }
+    
 
 #if OLED_DEBUG_ENABLE
     if (oled_flag) {
@@ -188,7 +186,7 @@ OLED_ShowString_F8X16(3, 7, (uint8_t *)oled_buf);
 		
 		snprintf(oled_buf, sizeof(oled_buf), "O %+.1f", Out);
     OLED_ShowString_F8X16(2, 7, (uint8_t *)oled_buf);
-		printf("[plot,%f,%d,%f]",Angle,-RightPWM,AngleGyro);
+		printf("[plot,%f,%f]",AngleAcc,AngleGyro);
 		
 }
 #endif
@@ -259,17 +257,18 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
         Encoder_UpdateSpeed();
 
         if (timer_ms % 5 == 0) // 每 5ms (200Hz) 置一次标志，在 main 中读取 MPU6050
-        {		PID_Process();
+        {		MPU6050_Process();   // 读取 MPU6050、更新角度并执行 PID
+					PID_Process();
 						if (Angle > 50.0f || Angle < -50.0f) {
             Motor_Stop();
         } else {
             Motor_Process();
-            Motor_SetBoth(-LeftPWM, -RightPWM);
+            Motor_SetBoth(LeftPWM, RightPWM);
         }
             HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);
-            mpu_flag = 1;
+            
         }
-        if (timer_ms % 200 == 0) // 每 200ms 置一次屏幕刷新标志
+        if (timer_ms % 100 == 0) // 每 200ms 置一次屏幕刷新标志
         {
             oled_flag = 1;
         }
