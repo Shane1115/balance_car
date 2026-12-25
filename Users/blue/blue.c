@@ -176,51 +176,23 @@ static void Blue_HandleFrame(UART_HandleTypeDef *huart, const char *frame)
     SliderData_t   slider;
     KeyData_t      key;
     JoystickData_t joystick;
-    char echo[RX_FRAME_MAX + 16];
-    int n = -1;
+
+    (void)huart;   /* 不在串口中断里阻塞发送回显，避免拖慢控制循环 */
 
     if (Slider_Parse(frame, &slider)) {
-				
-			if (strcmp(slider.name, "Kp") ==0) {
-				Kp=slider.value / 100.00;
-			}
-			else if (strcmp(slider.name, "Ki") == 0) {
-				Ki=slider.value /100.00;
-			}
-			else if (strcmp(slider.name, "Kd") == 0) {
-				Kd=slider.value /100.00;
-			}
-			
-			
-        n = snprintf(echo, sizeof(echo),
-                     "slider %s, %d\r\n",
-                     slider.name, slider.value);
-       
+        if (strcmp(slider.name, "Kp") == 0) {
+            Kp = slider.value / 100.00f;
+        } else if (strcmp(slider.name, "Ki") == 0) {
+            Ki = slider.value / 100.00f;
+        } else if (strcmp(slider.name, "Kd") == 0) {
+            Kd = slider.value / 100.00f;
+        }
     } else if (Key_Parse(frame, &key)) {
-        
         g_key = key;
-        n = snprintf(echo, sizeof(echo),
-                     "key %s, %s\r\n",
-                     key.name,
-                     (key.state == KEY_STATE_DOWN) ? "down" : "up");
     } else if (Joystick_Parse(frame, &joystick)) {
-        
         g_joystick = joystick;
-        n = snprintf(echo, sizeof(echo),
-                     "joystick %d, %d, %d, %d\r\n",
-                     joystick.lx, joystick.ly, joystick.rx, joystick.ry);
-    }
-
-    if (n > 0) {
-        if (n > (int)sizeof(echo)) n = (int)sizeof(echo);
-        HAL_UART_Transmit(huart, (uint8_t *)echo, (uint16_t)n, 100);
-//        OLED_ShowString_F8X16(0, 0, (uint8_t *)echo);
-    } else {
-        const char *err = "ERR\r\n";
-        HAL_UART_Transmit(huart, (uint8_t *)err, 5, 100);
     }
 }
-
 /* ---------- 启动接收 ---------- */
 void Slider_Init(UART_HandleTypeDef *huart)
 {

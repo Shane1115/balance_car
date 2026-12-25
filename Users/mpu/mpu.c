@@ -31,21 +31,25 @@ void MPU6050_Init(void) {
     HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, PWR_MGMT_1, 1, &data, 1, 100);
     HAL_Delay(50);
 
-    // 2. 设置采样率分频（1kHz/(1+7)=125Hz）
-    data = 0x07;
+    // 2. 低通滤波 DLPF：加速度 94Hz，陀螺仪 98Hz（内部陀螺仪输出 1kHz）
+    data = 0x02;
+    HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, MPU_CONFIG, 1, &data, 1, 100);
+
+    // 3. 设置采样率分频（1kHz/(1+4)=200Hz）
+    data = 0x04;
     HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, SMPLRT_DIV, 1, &data, 1, 100);
 
-    // 3. 加速度量程 ±16g (灵敏度 2048 LSB/g)
-    data = 0x18;
+    // 4. 加速度量程 ±4g (灵敏度 8192 LSB/g)
+    data = 0x08;
     HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, ACCEL_CONFIG, 1, &data, 1, 100);
 
-    // 4. 陀螺仪量程 ±2000°/s (灵敏度 16.4 LSB/(°/s))
-    data = 0x18;
+    // 5. 陀螺仪量程 ±500°/s (灵敏度 65.5 LSB/(°/s))
+    data = 0x08;
     HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, GYRO_CONFIG, 1, &data, 1, 100);
 
     HAL_Delay(100);
 
-    // 5. 静止校准陀螺仪零偏，上电后约 1 秒内不要移动模块
+    // 6. 静止校准陀螺仪零偏，上电后约 1 秒内不要移动模块
     MPU6050_CalibrateGyro();
 }
 
@@ -119,10 +123,10 @@ void MPU6050_Process(void) {
     dt = (float)(now - last_ms) / 1000.0f;
     last_ms = now;
     if (dt <= 0.0f || dt > 0.2f) {
-        dt = 0.01f;   // 首次调用或异常时按 10ms 处理
+        dt = 0.005f;   // 首次调用或异常时按 5ms (200Hz) 处理
     }
 
-    AngleAcc = atan2(ax, az) / 3.14159 * 180.0 - 5;
+    AngleAcc = atan2f(ax, az) / 3.14159265f * 180.0f - 5.0f;
 
     AngleGyro = Angle + gy * dt;
 
@@ -130,7 +134,7 @@ void MPU6050_Process(void) {
     alpha = dt / (ANGLE_FILTER_TAU + dt);
     Angle = alpha * AngleAcc + (1.0f - alpha) * AngleGyro;
 		
-    PID_Process();
+    
 
     (void)ay;
     (void)gx;
