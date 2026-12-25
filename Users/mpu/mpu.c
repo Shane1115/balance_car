@@ -19,37 +19,41 @@ float GyroOffset_Y = 0.0f;
 float GyroOffset_Z = 0.0f;
 
 #define GYRO_CALIB_SAMPLES 500
-/* 互补滤波时间常数（秒）：越小响应越快，但加速度计噪声影响越大 */
+/* 互补滤波时间常数（秒）：10ms 周期下 alpha = 0.01/(0.99+0.01) = 0.01，与江科大 Alpha=0.01 完全一致 */
 #define ANGLE_FILTER_TAU 0.99f
 
-// 最简初始化：唤醒 + 设置量程
+// 寄存器配置与江科大标准库 MPU6050_Init 逐项对齐
 void MPU6050_Init(void) {
     uint8_t data;
 
-    // 1. 唤醒设备，并选择 X 轴陀螺仪 PLL 作为时钟源
+    // 1. 电源管理1：取消睡眠，选择 X 轴陀螺仪 PLL 作为时钟源
     data = 0x01;
     HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, PWR_MGMT_1, 1, &data, 1, 100);
     HAL_Delay(50);
 
-    // 2. 低通滤波 DLPF：加速度 94Hz，陀螺仪 98Hz（内部陀螺仪输出 1kHz）
-    data = 0x02;
-    HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, MPU_CONFIG, 1, &data, 1, 100);
+    // 2. 电源管理2：保持默认 0，所有轴均不待机
+    data = 0x00;
+    HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, PWR_MGMT_2, 1, &data, 1, 100);
 
-    // 3. 设置采样率分频（1kHz/(1+4)=200Hz）
-    data = 0x04;
+    // 3. 采样率分频：1kHz/(1+7)=125Hz（与江科大 SMPLRT_DIV=0x07 一致）
+    data = 0x07;
     HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, SMPLRT_DIV, 1, &data, 1, 100);
 
-    // 4. 加速度量程 ±4g (灵敏度 8192 LSB/g)
-    data = 0x08;
-    HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, ACCEL_CONFIG, 1, &data, 1, 100);
+    // 4. 配置寄存器 DLPF=0x00（与江科大 CONFIG=0x00 一致）
+    data = 0x00;
+    HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, MPU_CONFIG, 1, &data, 1, 100);
 
-    // 5. 陀螺仪量程 ±500°/s (灵敏度 65.5 LSB/(°/s))
-    data = 0x08;
+    // 5. 陀螺仪量程 ±2000°/s（与江科大 GYRO_CONFIG=0x18 一致）
+    data = 0x18;
     HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, GYRO_CONFIG, 1, &data, 1, 100);
+
+    // 6. 加速度量程 ±16g（与江科大 ACCEL_CONFIG=0x18 一致）
+    data = 0x18;
+    HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, ACCEL_CONFIG, 1, &data, 1, 100);
 
     HAL_Delay(100);
 
-    // 6. 静止校准陀螺仪零偏，上电后约 1 秒内不要移动模块
+    // 7. 静止校准陀螺仪零偏，上电后约 1 秒内不要移动模块
     MPU6050_CalibrateGyro();
 }
 
@@ -123,14 +127,15 @@ void MPU6050_Process(void) {
     dt = (float)(now - last_ms) / 1000.0f;
     last_ms = now;
     if (dt <= 0.0f || dt > 0.2f) {
-        dt = 0.005f;   // 首次调用或异常时按 5ms (200Hz) 处理
+        dt = 0.01f;   // 首次调用或异常时按 10ms (100Hz) 处理
     }
 
-    AngleAcc = - atan2f(ax, az) / 3.14159265f * 180.0f +0.5f;
+    /* 与江科大一致：AngleAcc = -atan2(AX, AZ)/π*180 + 0.5（atan2 对量程缩放不敏感） */
+    AngleAcc = -atan2f(ax, az) / 3.14159265f * 180.0f + 0.5f;
 
     AngleGyro = Angle + gy * dt;
 
-    // 一阶互补滤波：时间常数 0.05s
+    // 一阶互补滤波：10ms 周期下等效江科大 Alpha = 0.01
     alpha = dt / (ANGLE_FILTER_TAU + dt);
     Angle = alpha * AngleAcc + (1.0f - alpha) * AngleGyro;
 		

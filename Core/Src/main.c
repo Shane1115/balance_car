@@ -256,17 +256,17 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 
         Encoder_UpdateSpeed();
 
-        if (timer_ms % 5 == 0) // 每 5ms (200Hz) 置一次标志，在 main 中读取 MPU6050
-        {		MPU6050_Process();   // 读取 MPU6050、更新角度并执行 PID
-					PID_Process();
-						if (Angle > 50.0f || Angle < -50.0f) {
-            Motor_Stop();
-        } else {
-            Motor_Process();
-            Motor_SetBoth(LeftPWM, RightPWM);
-        }
+        if (timer_ms % 10 == 0) // 每 10ms (100Hz) 同步完成采样->滤波->PID->电机输出，与江科大一致
+        {
+            MPU6050_Process();       // 先读取 MPU6050 并更新 Angle
+            PID_Process();           // 立刻用最新 Angle 计算 PID，消除一周期滞后
+            if (Angle > 50.0f || Angle < -50.0f) {
+                Motor_Stop();
+            } else {
+                Motor_Process();
+                Motor_SetBoth(LeftPWM, RightPWM);
+            }
             HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);
-            
         }
         if (timer_ms % 100 == 0) // 每 200ms 置一次屏幕刷新标志
         {
