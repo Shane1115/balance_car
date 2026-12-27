@@ -1,85 +1,42 @@
 #include "encoder.h"
+#include "tim.h"
 
-/* ============ °´Êµ¼ÊÓ²¼şĞŞ¸Ä ============ */
-#define ENCODER_PPR        11.0f      /* ±àÂëÆ÷ÏßÊı */
-#define GEAR_RATIO         21.3f      /* ¼õËÙ±È */
-
-
-#define ENCODER_CPR        (ENCODER_PPR * 4.0f * GEAR_RATIO)  /* 4±¶Æµ£¬ÂÖ×ªÒ»È¦×Ü¼ÆÊı */
-
-#define SPEED_CALC_MS      20U        /* Ã¿20ms¼ÆËãÒ»´ÎËÙ¶È */
-/* ======================================== */
-
-/* 16 Î»¼ÆÊıÆ÷»º´æ */
-static int16_t current_cnt_left  = 0, last_cnt_left  = 0;
-static int16_t current_cnt_right = 0, last_cnt_right = 0;
-
-/* 10ms ÄÚµÄÀÛ»ıÔöÁ¿ */
-static int32_t sum_cnt_left  = 0;
-static int32_t sum_cnt_right = 0;
-static uint16_t tick_cnt = 0;
-
-/* ËÙ¶È½á¹û */
-static volatile float speed_rps_left  = 0.0f, speed_rps_right = 0.0f;
-static volatile float speed_mps_left  = 0.0f, speed_mps_right = 0.0f;
-
+/**
+  * å‡½    æ•°ï¼šç¼–ç å™¨åˆå§‹åŒ–
+  * è¯´    æ˜ï¼šTIM1ï¼ˆPA8/PA9ï¼Œå·¦ç”µæœºï¼‰ä¸ TIM3ï¼ˆPA6/PA7ï¼Œå³ç”µæœºï¼‰çš„ç¼–ç å™¨æ¨¡å¼ã€
+  *           ARR/PSCã€è¾“å…¥æ»¤æ³¢ç­‰ç”± CubeMX ç”Ÿæˆçš„ MX_TIM1_Init / MX_TIM3_Init é…ç½®
+  *           ï¼ˆæ»¤æ³¢å‚æ•°ä¸æ±Ÿç§‘å¤§æ ‡å‡†åº“ä¸€è‡´ï¼šTIM1 5/5ï¼ŒTIM3 10/0ï¼‰ã€‚
+  *           è¿™é‡Œåªè´Ÿè´£å¯åŠ¨ç¼–ç å™¨æ¥å£å¹¶æ¸…é›¶è®¡æ•°å™¨ï¼Œå¯¹åº”æ ‡å‡†åº“ TIM_Cmd(TIMx, ENABLE)ã€‚
+  */
 void Encoder_Init(void)
 {
-    HAL_TIM_Encoder_Start(&htim1, TIM_CHANNEL_ALL);
-    HAL_TIM_Encoder_Start(&htim3, TIM_CHANNEL_ALL);
+	HAL_TIM_Encoder_Start(&htim1, TIM_CHANNEL_ALL);
+	HAL_TIM_Encoder_Start(&htim3, TIM_CHANNEL_ALL);
 
-    __HAL_TIM_SET_COUNTER(&htim1, 0);
-    __HAL_TIM_SET_COUNTER(&htim3, 0);
-
-    current_cnt_left  = 0;  last_cnt_left  = 0;
-    current_cnt_right = 0;  last_cnt_right = 0;
-    sum_cnt_left  = 0;      sum_cnt_right  = 0;
-    tick_cnt = 0;
-
-    speed_rps_left = speed_rps_right = 0.0f;
-    speed_mps_left = speed_mps_right = 0.0f;
+	__HAL_TIM_SET_COUNTER(&htim1, 0);
+	__HAL_TIM_SET_COUNTER(&htim3, 0);
 }
 
-/* ============================================================
- *  ÔÚ TIM4 1ms ÖĞ¶Ï»Øµ÷Àïµ÷ÓÃ
- * ============================================================ */
-void Encoder_UpdateSpeed(void)
+/**
+  * å‡½    æ•°ï¼šè·å–ç¼–ç å™¨çš„å¢é‡å€¼
+  * å‚    æ•°ï¼šn æŒ‡å®šå·¦ç”µæœºè¿˜æ˜¯å³ç”µæœºï¼ŒèŒƒå›´ï¼š1ï¼ˆå·¦ç”µæœºï¼‰ï¼Œ2ï¼ˆå³ç”µæœºï¼‰
+  * è¿” å› å€¼ï¼šè‡ªä¸Šæ­¤è°ƒç”¨æ­¤å‡½æ•°åï¼Œç¼–ç å™¨çš„å¢é‡å€¼
+  * è¯´    æ˜ï¼šä¸æ±Ÿç§‘å¤§æ ‡å‡†åº“ Encoder_Get ç›¸åŒï¼Œè¯»å®Œè®¡æ•°å™¨åå°†å…¶æ¸…é›¶ã€‚
+  */
+int16_t Encoder_Get(uint8_t n)
 {
-    int16_t diff;
-
-    /* ---- ×óÂÖ£¨TIM1£© ---- */
-    current_cnt_left  = (int16_t)__HAL_TIM_GET_COUNTER(&htim1);
-    /* ÎŞ·ûºÅÏà¼õÔÙ×ªÓĞ·ûºÅ£¬ÌìÈ»´¦Àí 16 Î»»ØÈÆ */
-    diff = (int16_t)((uint16_t)current_cnt_left - (uint16_t)last_cnt_left);
-    last_cnt_left = current_cnt_left;
-    sum_cnt_left += diff;
-
-    /* ---- ÓÒÂÖ£¨TIM3£© ---- */
-    current_cnt_right = (int16_t)__HAL_TIM_GET_COUNTER(&htim3);
-    diff = (int16_t)((uint16_t)current_cnt_right - (uint16_t)last_cnt_right);
-    last_cnt_right = current_cnt_right;
-	//sumÊµ¼ÊÉÏ²ÅÊÇ²îÖµ£¬diffÊÇÖĞ¼äÁ¿
-    sum_cnt_right += diff;
-
-    /* ---- Ã¿ SPEED_CALC_MS ËãÒ»´ÎËÙ¶È ---- */
-    tick_cnt++;
-    if (tick_cnt >= SPEED_CALC_MS)
-    {
-        tick_cnt = 0;
-
-        const float T = (float)SPEED_CALC_MS / 1000.0f;   /* ¼ÆËãÖÜÆÚ£¬Ãë */
-
-        /* RPM = (Âö³åÊı / Ã¿×ª¼ÆÊı) / T * 60 */
-        speed_rps_left  = (float)sum_cnt_left  / ENCODER_CPR / T*100 ;
-        speed_rps_right = (float)sum_cnt_right /ENCODER_CPR / T *100;
-
-        /* Çå¿ÕÀÛ»ı£¬½øÈëÏÂÒ»¸ö 10ms ÖÜÆÚ */
-        sum_cnt_left  = 0;
-        sum_cnt_right = 0;
-    }
+	int16_t Temp;
+	if (n == 1)					//æŒ‡å®šå·¦ç”µæœº
+	{
+		Temp = (int16_t)__HAL_TIM_GET_COUNTER(&htim1);
+		__HAL_TIM_SET_COUNTER(&htim1, 0);
+		return Temp;			//è¿”å›TIM1ï¼ˆå·¦ç”µæœºç¼–ç å™¨ï¼‰CNTå¢é‡å€¼
+	}
+	else if (n == 2)			//æŒ‡å®šå³ç”µæœº
+	{
+		Temp = (int16_t)__HAL_TIM_GET_COUNTER(&htim3);
+		__HAL_TIM_SET_COUNTER(&htim3, 0);
+		return Temp;			//è¿”å›TIM3ï¼ˆå³ç”µæœºç¼–ç å™¨ï¼‰CNTå¢é‡å€¼
+	}
+	return 0;		//å‚æ•°néæ³•ï¼Œé»˜è®¤è¿”å›0
 }
-
-float Encoder_GetSpeedMPS_Left(void)  { return speed_mps_left;  }
-float Encoder_GetSpeedMPS_Right(void) { return speed_mps_right; }
-float Encoder_GetSpeedRPS_Left(void)  { return speed_rps_left;  }
-float Encoder_GetSpeedRPS_Right(void) { return speed_rps_right; }

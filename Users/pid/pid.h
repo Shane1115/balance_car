@@ -1,7 +1,28 @@
+#ifndef __PID_H
+#define __PID_H
 
+typedef struct {		//定义PID结构体变量类型
+	float Target;		//目标值，由用户设定
+	float Actual;		//实际值，从传感器读取
+	float Out;			//输出值，作用于执行器
 
-extern float Actual, Target, Out;
-extern float Ki , Kd , Kp ;
-extern float Error0, Error1, ErrorInt;
+	float Kp;			//比例项权重
+	float Ki;			//积分项权重
+	float Kd;			//微分项权重
 
-void PID_Process(void);
+	float Error0;		//本次误差
+	float Error1;		//上次误差
+	float ErrorInt;		//误差积分
+
+	float OutMax;		//输出限幅的最大值
+	float OutMin;		//输出限幅的最小值
+} PID_t;
+
+/* 与江科大标准库相同：结构体变量在 main.c 中定义并赋初值 */
+extern PID_t AnglePID;
+extern PID_t SpeedPID;
+
+void PID_Init(PID_t *p);
+void PID_Update(PID_t *p);
+
+#endif

@@ -2,49 +2,18 @@
 #define BLUE_H
 
 #include "main.h"
-#include <string.h>
-#include <stdlib.h>
 #include <stdio.h>
+#include <stdarg.h>
 
-#define RX_FRAME_MAX   64U      /* µ¥Ö¡×î´ó³¤¶È */
-#define KEY_NAME_MAX   32U      /* °´¼üÃû×î´ó³¤¶È */
+/* æ¥æ”¶ç¼“å­˜é•¿åº¦ä¸æ±Ÿç§‘å¤§æ ‡å‡†åº“ BlueSerial_RxPacket[100] ç›¸åŒ */
+#define BLUE_SERIAL_RX_SIZE     100
 
-/* »¬¸Ë£º[slider,Ãû³Æ,ÊıÖµ] */
-typedef struct {
-    char name[32];              /* »¬¸ËÃû³Æ */
-    int  value;                 /* ²ÎÊıÖµ   */
-} SliderData_t;
+extern char BlueSerial_RxPacket[BLUE_SERIAL_RX_SIZE];
+extern uint8_t BlueSerial_RxFlag;
 
-/* °´¼ü×´Ì¬ */
-typedef enum {
-    KEY_STATE_UP   = 0,         /* ËÉ¿ª */
-    KEY_STATE_DOWN = 1          /* °´ÏÂ */
-} KeyState_t;
-
-/* °´¼ü£º[key,°´¼üÃû,up/down] */
-typedef struct {
-    char    name[KEY_NAME_MAX]; /* °´¼üÃû */
-    uint8_t state;              /* KeyState_t Ã¶¾ÙÖµ */
-} KeyData_t;
-
-/* Ò¡¸Ë£º[joystick,×óX,×óY,ÓÒX,ÓÒY] */
-typedef struct {
-    int lx;                     /* ×óÒ¡¸Ë X Öá */
-    int ly;                     /* ×óÒ¡¸Ë Y Öá */
-    int rx;                     /* ÓÒÒ¡¸Ë X Öá */
-    int ry;                     /* ÓÒÒ¡¸Ë Y Öá */
-} JoystickData_t;
-
-/* ³õÊ¼»¯½ÓÊÕ£¨ÔÚ main ÖĞµ÷ÓÃÒ»´Î£© */
-void Slider_Init(UART_HandleTypeDef *huart);
-
-/* ½âÎöÒ»Ö¡×Ö·û´®£¬³É¹¦·µ»Ø 1 */
-uint8_t Slider_Parse(const char *frame, SliderData_t *out);
-uint8_t Key_Parse(const char *frame, KeyData_t *out);
-uint8_t Joystick_Parse(const char *frame, JoystickData_t *out);
-
-/* ×î½üÒ»´Î½âÎö³É¹¦µÄÊı¾İ£¨ÔÚ´®¿ÚÖĞ¶ÏÖĞ¸üĞÂ£¬Ö÷Ñ­»·¿ÉÖ±½Ó¶ÁÈ¡£© */
-extern volatile KeyData_t      g_key;
-extern volatile JoystickData_t g_joystick;
+void BlueSerial_Init(void);
+void BlueSerial_SendByte(uint8_t Byte);
+void BlueSerial_SendString(char *String);
+void BlueSerial_Printf(char *format, ...);
 
 #endif

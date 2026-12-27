@@ -1,240 +1,124 @@
 #include "blue.h"
-#include "oled.h"
-#include "pid.h"
+#include "usart.h"
 
-/* ×î½üÒ»´Î½âÎö³É¹¦µÄÊı¾İ£¬Ö÷Ñ­»·ÖĞÖ±½Ó¶ÁÈ¡ */
-volatile KeyData_t      g_key;
-volatile JoystickData_t g_joystick;
+/* ä¸æ±Ÿç§‘å¤§æ ‡å‡†åº“ BlueSerial.c ç›¸åŒçš„å…¨å±€å˜é‡å’Œæ•°æ®åŒ…æ ¼å¼ï¼š
+   BlueSerial_RxPacket ä¿å­˜ [ ] ä¹‹é—´çš„å†…å®¹ï¼ˆä¸å«ä¸­æ‹¬å·ï¼‰ï¼Œæ”¶åˆ°å®Œæ•´ä¸€å¸§å BlueSerial_RxFlag=1 */
+char BlueSerial_RxPacket[BLUE_SERIAL_RX_SIZE];
+uint8_t BlueSerial_RxFlag;
 
-static UART_HandleTypeDef *s_huart = NULL;
+static uint8_t BlueSerial_RxState = 0;		//æ¥æ”¶çŠ¶æ€æœºï¼š0=ç­‰å¾…åŒ…å¤´ï¼Œ1=æ¥æ”¶æ•°æ®
+static uint8_t BlueSerial_pRxPacket = 0;	//å½“å‰æ¥æ”¶ä½ç½®
+static uint8_t BlueSerial_RxByte;			//å•å­—èŠ‚æ¥æ”¶ç¼“å†²
 
-static uint8_t  s_rx_byte;                       /* µ¥×Ö½Ú½ÓÊÕ»º³å */
-static char     s_frame[RX_FRAME_MAX];           /* ×éÖ¡»º³å */
-static uint16_t s_idx = 0;
-static uint8_t  s_in_frame = 0;                  /* ÊÇ·ñ´¦ÓÚÖ¡ÄÚ */
-
-/* ---------- Í¨ÓÃ£ºĞ£ÑéÊ×Î² [ ] ²¢È¥µô ---------- */
-static uint8_t Frame_Strip(const char *frame, char *buf, size_t buf_size)
+/**
+  * å‡½    æ•°ï¼šè“ç‰™ä¸²å£åˆå§‹åŒ–
+  * è¯´    æ˜ï¼šUSART3ï¼ˆPB10/PB11ï¼Œ38400 8N1ï¼‰å·²ç”± CubeMX çš„ MX_USART3_UART_Init åˆå§‹åŒ–ï¼Œ
+  *           è¿™é‡Œå¯åŠ¨ HAL çš„å•å­—èŠ‚ä¸­æ–­æ¥æ”¶ã€‚æ¥æ”¶çŠ¶æ€æœºä¸æ ‡å‡†åº“ BlueSerial ç›¸åŒã€‚
+  */
+void BlueSerial_Init(void)
 {
-    size_t len;
-
-    if (!frame || !buf) return 0;
-
-    len = strlen(frame);
-    if (len < 3 || frame[0] != '[' || frame[len - 1] != ']')
-        return 0;
-
-    if (len - 2 >= buf_size) return 0;
-
-    memcpy(buf, frame + 1, len - 2);
-    buf[len - 2] = '\0';
-    return 1;
+	BlueSerial_RxState = 0;
+	BlueSerial_pRxPacket = 0;
+	BlueSerial_RxFlag = 0;
+	HAL_UART_Receive_IT(&huart3, &BlueSerial_RxByte, 1);
 }
 
-/* ---------- »¬¸Ë½âÎö£º[slider,Ãû³Æ,ÊıÖµ] ---------- */
-uint8_t Slider_Parse(const char *frame, SliderData_t *out)
+/**
+  * å‡½    æ•°ï¼šè“ç‰™ä¸²å£å‘é€ä¸€ä¸ªå­—èŠ‚
+  * å‚    æ•°ï¼šByte è¦å‘é€çš„ä¸€ä¸ªå­—èŠ‚
+  * è¿” å› å€¼ï¼šæ— 
+  */
+void BlueSerial_SendByte(uint8_t Byte)
 {
-    char buf[RX_FRAME_MAX];
-    char *p_type;
-    char *comma1;
-    char *p_name;
-    char *comma2;
-    char *p_val;
-    char *endp;
-    long v;
-
-    if (!out) return 0;
-    if (!Frame_Strip(frame, buf, sizeof(buf))) return 0;
-
-    /* °´¶ººÅÇĞ·ÖÈı¸ö×Ö¶Î */
-    p_type = buf;
-    comma1 = strchr(p_type, ',');
-    if (!comma1) return 0;
-    *comma1 = '\0';
-
-    p_name = comma1 + 1;
-    comma2 = strchr(p_name, ',');
-    if (!comma2) return 0;
-    *comma2 = '\0';
-
-    p_val = comma2 + 1;
-    if (strchr(p_val, ',')) return 0;   /* ¶àÓà×Ö¶Î£¬ÅĞÎª·Ç·¨ */
-
-    /* µÚÒ»¸ö×Ö¶Î±ØĞë¹Ì¶¨Îª slider */
-    if (strcmp(p_type, "slider") != 0) return 0;
-
-    /* Ãû³Æ³¤¶ÈĞ£Ñé */
-    if (strlen(p_name) == 0 || strlen(p_name) >= sizeof(out->name))
-        return 0;
-
-    /* ²ÎÊı±ØĞëÊÇºÏ·¨ÕûÊı */
-    endp = NULL;
-    v = strtol(p_val, &endp, 10);
-    if (endp == p_val || *endp != '\0') return 0;
-
-    strcpy(out->name, p_name);
-    out->value = (int)v;
-    return 1;
+	while (__HAL_UART_GET_FLAG(&huart3, UART_FLAG_TXE) == RESET);	//ç­‰å¾…å‘é€å¯„å­˜å™¨ç©º
+	huart3.Instance->DR = Byte;		//å†™å…¥æ•°æ®å¯„å­˜å™¨åUSARTè‡ªåŠ¨å‘é€
 }
 
-/* ---------- °´¼ü½âÎö£º[key,°´¼üÃû,up/down] ---------- */
-uint8_t Key_Parse(const char *frame, KeyData_t *out)
+/**
+  * å‡½    æ•°ï¼šè“ç‰™ä¸²å£å‘é€ä¸€ä¸ªå­—ç¬¦ä¸²
+  * å‚    æ•°ï¼šString è¦å‘é€å­—ç¬¦ä¸²çš„é¦–åœ°å€
+  * è¿” å› å€¼ï¼šæ— 
+  */
+void BlueSerial_SendString(char *String)
 {
-    char buf[RX_FRAME_MAX];
-    char *p_type;
-    char *comma1;
-    char *p_name;
-    char *comma2;
-    char *p_state;
-
-    if (!out) return 0;
-    if (!Frame_Strip(frame, buf, sizeof(buf))) return 0;
-
-    /* °´¶ººÅÇĞ·ÖÈı¸ö×Ö¶Î */
-    p_type = buf;
-    comma1 = strchr(p_type, ',');
-    if (!comma1) return 0;
-    *comma1 = '\0';
-
-    p_name = comma1 + 1;
-    comma2 = strchr(p_name, ',');
-    if (!comma2) return 0;
-    *comma2 = '\0';
-
-    p_state = comma2 + 1;
-    if (strchr(p_state, ',')) return 0; /* ¶àÓà×Ö¶Î£¬ÅĞÎª·Ç·¨ */
-
-    /* µÚÒ»¸ö×Ö¶Î±ØĞë¹Ì¶¨Îª key */
-    if (strcmp(p_type, "key") != 0) return 0;
-
-    /* Ãû³Æ³¤¶ÈĞ£Ñé */
-    if (strlen(p_name) == 0 || strlen(p_name) >= sizeof(out->name))
-        return 0;
-
-    /* ×´Ì¬Ö»ÄÜÊÇ up »ò down */
-    if (strcmp(p_state, "up") == 0)
-        out->state = KEY_STATE_UP;
-    else if (strcmp(p_state, "down") == 0)
-        out->state = KEY_STATE_DOWN;
-    else
-        return 0;
-
-    strcpy(out->name, p_name);
-    return 1;
+	uint16_t i;
+	for (i = 0; String[i] != '\0'; i ++)	//éå†å­—ç¬¦æ•°ç»„ï¼Œé‡åˆ°å­—ç¬¦ä¸²ç»“æŸæ ‡å¿—ååœæ­¢
+	{
+		BlueSerial_SendByte((uint8_t)String[i]);
+	}
 }
 
-/* ---------- Ò¡¸Ë½âÎö£º[joystick,×óX,×óY,ÓÒX,ÓÒY] ---------- */
-uint8_t Joystick_Parse(const char *frame, JoystickData_t *out)
+/**
+  * å‡½    æ•°ï¼šæ ¼å¼åŒ–å¹¶å‘é€å­—ç¬¦ä¸²
+  * å‚    æ•°ï¼šformat æ ¼å¼åŒ–å­—ç¬¦ä¸²
+  * å‚    æ•°ï¼š... å¯å˜çš„å‚æ•°åˆ—è¡¨
+  * è¿” å› å€¼ï¼šæ— 
+  */
+void BlueSerial_Printf(char *format, ...)
 {
-    char buf[RX_FRAME_MAX];
-    char *p_type;
-    char *p;
-    char *endp;
-    long v[4];
-    int i;
-    JoystickData_t tmp;
+	char String[100];				//ä¸æ ‡å‡†åº“ç›¸åŒçš„100å­—èŠ‚æ ¼å¼åŒ–ç¼“å†²
+	va_list arg;
 
-    if (!out) return 0;
-    if (!Frame_Strip(frame, buf, sizeof(buf))) return 0;
-
-    /* µÚÒ»¸ö×Ö¶Î±ØĞë¹Ì¶¨Îª joystick */
-    p_type = buf;
-    p = strchr(p_type, ',');
-    if (!p) return 0;
-    *p = '\0';
-    if (strcmp(p_type, "joystick") != 0) return 0;
-
-    /* ÒÀ´Î½âÎö 4 ¸öÕûÊı£¬Ç°Ãæ 3 ¸öºóÃæ±ØĞë¸ú¶ººÅ */
-    p = p + 1;
-    for (i = 0; i < 4; i++) {
-        if (*p == '\0') return 0;
-
-        endp = NULL;
-        v[i] = strtol(p, &endp, 10);
-        if (endp == p) return 0;
-
-        if (i < 3) {
-            if (*endp != ',') return 0;
-            p = endp + 1;
-        } else {
-            if (*endp != '\0') return 0;
-        }
-    }
-
-    /* È«²¿Ğ£ÑéÍ¨¹ıºóÒ»´ÎĞÔĞ´Èë */
-    tmp.lx = (int)v[0];
-    tmp.ly = (int)v[1];
-    tmp.rx = (int)v[2];
-    tmp.ry = (int)v[3];
-    *out = tmp;
-    return 1;
+	va_start(arg, format);
+	vsnprintf(String, sizeof(String), format, arg);
+	va_end(arg);
+	BlueSerial_SendString(String);
 }
 
-/* ---------- Ò»Ö¡·Ö·¢£º»¬¸Ë / °´¼ü / Ò¡¸Ë ---------- */
-static void Blue_HandleFrame(UART_HandleTypeDef *huart, const char *frame)
-{
-    SliderData_t   slider;
-    KeyData_t      key;
-    JoystickData_t joystick;
-
-    (void)huart;   /* ²»ÔÚ´®¿ÚÖĞ¶ÏÀï×èÈû·¢ËÍ»ØÏÔ£¬±ÜÃâÍÏÂı¿ØÖÆÑ­»· */
-
-    if (Slider_Parse(frame, &slider)) {
-        if (strcmp(slider.name, "Kp") == 0) {
-            Kp = slider.value / 100.00f;
-        } else if (strcmp(slider.name, "Ki") == 0) {
-            Ki = slider.value / 100.00f;
-        } else if (strcmp(slider.name, "Kd") == 0) {
-            Kd = slider.value / 100.00f;
-        }
-    } else if (Key_Parse(frame, &key)) {
-        g_key = key;
-    } else if (Joystick_Parse(frame, &joystick)) {
-        g_joystick = joystick;
-    }
-}
-/* ---------- Æô¶¯½ÓÊÕ ---------- */
-void Slider_Init(UART_HandleTypeDef *huart)
-{
-    s_huart   = huart;
-    s_idx     = 0;
-    s_in_frame = 0;
-    HAL_UART_Receive_IT(s_huart, &s_rx_byte, 1);
-}
-
-/* ---------- ÖĞ¶Ï»Øµ÷£¨Öğ×Ö½Ú×éÖ¡£© ---------- */
+/**
+  * å‡½    æ•°ï¼šUSART3 æ¥æ”¶å®Œæˆå›è°ƒï¼ˆHAL ä¸­ç›¸å½“äºæ ‡å‡†åº“çš„ USART3_IRQHandlerï¼‰
+  * è¯´    æ˜ï¼šçŠ¶æ€æœºé€»è¾‘ä¸æ ‡å‡†åº“ BlueSerial.c çš„ USART3_IRQHandler ç›¸åŒï¼›
+  *           å¦å¤–å¢åŠ äº†ç¼“å­˜æº¢å‡ºä¿æŠ¤ï¼Œé˜²æ­¢è¶…é•¿å¸§è¶Šç•Œã€‚
+  */
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 {
-    char c;
+	if (huart->Instance == USART3)
+	{
+		uint8_t RxData = BlueSerial_RxByte;	//è¯»å–æœ¬æ¬¡æ¥æ”¶åˆ°çš„æ•°æ®
 
-    if (s_huart == NULL || huart->Instance != s_huart->Instance) return;
+		if (BlueSerial_RxState == 0)		//çŠ¶æ€0ï¼šæ¥æ”¶æ•°æ®åŒ…åŒ…å¤´
+		{
+			if (RxData == '[' && BlueSerial_RxFlag == 0)	//æ˜¯åŒ…å¤´ä¸”ä¸Šä¸€åŒ…å·²å¤„ç†å®Œæ¯•
+			{
+				BlueSerial_RxState = 1;		//ç½®ä¸‹ä¸€ä¸ªçŠ¶æ€
+				BlueSerial_pRxPacket = 0;	//æ•°æ®åŒ…çš„ä½ç½®å½’é›¶
+			}
+		}
+		else if (BlueSerial_RxState == 1)	//çŠ¶æ€1ï¼šæ¥æ”¶æ•°æ®ï¼ŒåŒæ—¶åˆ¤æ–­åŒ…å°¾
+		{
+			if (RxData == ']')				//å¦‚æœæ”¶åˆ°åŒ…å°¾
+			{
+				BlueSerial_RxState = 0;
+				BlueSerial_RxPacket[BlueSerial_pRxPacket] = '\0';	//æ·»åŠ å­—ç¬¦ä¸²ç»“æŸæ ‡å¿—
+				BlueSerial_RxFlag = 1;		//æˆåŠŸæ¥æ”¶ä¸€ä¸ªæ•°æ®åŒ…
+			}
+			else if (BlueSerial_pRxPacket < BLUE_SERIAL_RX_SIZE - 1)
+			{
+				BlueSerial_RxPacket[BlueSerial_pRxPacket] = (char)RxData;
+				BlueSerial_pRxPacket ++;
+			}
+			else							//æº¢å‡ºï¼šä¸¢å¼ƒæœ¬å¸§ï¼Œç­‰å¾…ä¸‹ä¸€ä¸ª '['
+			{
+				BlueSerial_RxState = 0;
+				BlueSerial_pRxPacket = 0;
+			}
+		}
 
-    c = (char)s_rx_byte;
+		/* é‡æ–°å¼€å¯æ¥æ”¶ï¼Œå½¢æˆè¿ç»­ä¸­æ–­æ¥æ”¶ */
+		HAL_UART_Receive_IT(huart, &BlueSerial_RxByte, 1);
+	}
+}
 
-    if (c == '[') {
-        /* Ö¡ÆğÊ¼£¬¶ªÆúÖ®Ç°ËùÓĞÔÓÉ¢Êı¾İ */
-        s_in_frame = 1;
-        s_idx = 0;
-        s_frame[s_idx++] = c;
-    } else if (s_in_frame) {
-        if (s_idx < RX_FRAME_MAX - 1) {
-            s_frame[s_idx++] = c;
-
-            if (c == ']') {                  /* Ö¡½áÊø */
-                s_frame[s_idx] = '\0';
-
-                Blue_HandleFrame(huart, s_frame);
-
-                s_in_frame = 0;
-                s_idx      = 0;
-            }
-        } else {
-            /* Òç³ö£¬¸´Î»×´Ì¬µÈ´ıÏÂÒ»´Î '[' */
-            s_in_frame = 0;
-            s_idx      = 0;
-        }
-    }
-
-    /* ÖØĞÂ¿ªÆô½ÓÊÕ£¬ĞÎ³É³ÖĞøÖĞ¶Ï½ÓÊÕ */
-    HAL_UART_Receive_IT(huart, &s_rx_byte, 1);
+/**
+  * å‡½    æ•°ï¼šUSART3 é”™è¯¯å›è°ƒ
+  * è¯´    æ˜ï¼šå‘ç”Ÿä¸Šæº¢/å¸§é”™è¯¯æ—¶ HAL ä¼šåœæ­¢æ¥æ”¶ï¼Œè¿™é‡Œæ¸…é™¤é”™è¯¯å¹¶é‡æ–°å¼€å¯æ¥æ”¶ï¼Œ
+  *           é¿å…è“ç‰™æ•°æ®ä¸­æ–­åæ— æ³•æ¢å¤ã€‚
+  */
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
+{
+	if (huart->Instance == USART3)
+	{
+		__HAL_UART_CLEAR_PEFLAG(huart);
+		HAL_UART_Receive_IT(huart, &BlueSerial_RxByte, 1);
+	}
 }

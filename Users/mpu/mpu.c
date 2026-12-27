@@ -1,149 +1,58 @@
-#include "main.h"
 #include "mpu.h"
-#include "oled.h"
-#include <stdio.h>
-#include <math.h>
-#include "pid.h"
-#include "key.h"
-#include "motor.h"
+#include "i2c.h"
 
-MPU6050_Data mpu_data;
-float AngleAcc;
-float AngleGyro;
-float Angle = 0;
-
-
-/* ¾²Ö¹Ğ£×¼Ê±µÃµ½µÄÍÓÂİÒÇÁãÆ«£¬µ¥Î» ¡ã/s */
-float GyroOffset_X = 0.0f;
-float GyroOffset_Y = 0.0f;
-float GyroOffset_Z = 0.0f;
-
-#define GYRO_CALIB_SAMPLES 500
-/* »¥²¹ÂË²¨Ê±¼ä³£Êı£¨Ãë£©£º10ms ÖÜÆÚÏÂ alpha = 0.01/(0.99+0.01) = 0.01£¬Óë½­¿Æ´ó Alpha=0.01 ÍêÈ«Ò»ÖÂ */
-#define ANGLE_FILTER_TAU 0.99f
-
-// ¼Ä´æÆ÷ÅäÖÃÓë½­¿Æ´ó±ê×¼¿â MPU6050_Init ÖğÏî¶ÔÆë
-void MPU6050_Init(void) {
-    uint8_t data;
-
-    // 1. µçÔ´¹ÜÀí1£ºÈ¡ÏûË¯Ãß£¬Ñ¡Ôñ X ÖáÍÓÂİÒÇ PLL ×÷ÎªÊ±ÖÓÔ´
-    data = 0x01;
-    HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, PWR_MGMT_1, 1, &data, 1, 100);
-    HAL_Delay(50);
-
-    // 2. µçÔ´¹ÜÀí2£º±£³ÖÄ¬ÈÏ 0£¬ËùÓĞÖá¾ù²»´ı»ú
-    data = 0x00;
-    HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, PWR_MGMT_2, 1, &data, 1, 100);
-
-    // 3. ²ÉÑùÂÊ·ÖÆµ£º1kHz/(1+7)=125Hz£¨Óë½­¿Æ´ó SMPLRT_DIV=0x07 Ò»ÖÂ£©
-    data = 0x07;
-    HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, SMPLRT_DIV, 1, &data, 1, 100);
-
-    // 4. ÅäÖÃ¼Ä´æÆ÷ DLPF=0x00£¨Óë½­¿Æ´ó CONFIG=0x00 Ò»ÖÂ£©
-    data = 0x00;
-    HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, MPU_CONFIG, 1, &data, 1, 100);
-
-    // 5. ÍÓÂİÒÇÁ¿³Ì ¡À2000¡ã/s£¨Óë½­¿Æ´ó GYRO_CONFIG=0x18 Ò»ÖÂ£©
-    data = 0x18;
-    HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, GYRO_CONFIG, 1, &data, 1, 100);
-
-    // 6. ¼ÓËÙ¶ÈÁ¿³Ì ¡À16g£¨Óë½­¿Æ´ó ACCEL_CONFIG=0x18 Ò»ÖÂ£©
-    data = 0x18;
-    HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, ACCEL_CONFIG, 1, &data, 1, 100);
-
-    HAL_Delay(100);
-
-    // 7. ¾²Ö¹Ğ£×¼ÍÓÂİÒÇÁãÆ«£¬ÉÏµçºóÔ¼ 1 ÃëÄÚ²»ÒªÒÆ¶¯Ä£¿é
-    MPU6050_CalibrateGyro();
+/**
+  * å‡½    æ•°ï¼šMPU6050å†™å¯„å­˜å™¨
+  * è¯´    æ˜ï¼šI2C1 å·²åœ¨ CubeMX ä¸­é…ç½®ä¸º 400kHz ç¡¬ä»¶ I2Cï¼ˆPB6/PB7ï¼‰ï¼Œ
+  *           å¯¹åº”æ ‡å‡†åº“ MyI2C çš„è½¯ä»¶ I2Cã€‚
+  */
+static void MPU6050_WriteReg(uint8_t RegAddress, uint8_t Data)
+{
+	HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, RegAddress, I2C_MEMADD_SIZE_8BIT,
+	                  &Data, 1, 100);
 }
 
-// ¶ÁÈ¡Ô­Ê¼Êı¾İ£¨Ò»´ÎĞÔÁ¬Ğø¶ÁÈ¡14×Ö½Ú£¬Ğ§ÂÊ×î¸ß£©
-void MPU6050_Read(MPU6050_Data *d) {
-    uint8_t buf[14];
-    // ´Ó 0x3B ¿ªÊ¼Á¬Ğø¶Á 14 ×Ö½Ú£º¼ÓËÙ¶È6 + ÎÂ¶È2 + ÍÓÂİÒÇ6
-    HAL_I2C_Mem_Read(&hi2c1, MPU6050_ADDR, ACCEL_XOUT_H, 1, buf, 14, 100);
-
-    d->Accel_X = (int16_t)((buf[0] << 8) | buf[1]);
-    d->Accel_Y = (int16_t)((buf[2] << 8) | buf[3]);
-    d->Accel_Z = (int16_t)((buf[4] << 8) | buf[5]);
-    // buf[6], buf[7] ÊÇÎÂ¶È£¬ÕâÀïÌø¹ı
-    d->Gyro_X  = (int16_t)((buf[8] << 8) | buf[9]);
-    d->Gyro_Y  = (int16_t)((buf[10] << 8) | buf[11]);
-    d->Gyro_Z  = (int16_t)((buf[12] << 8) | buf[13]);
+/**
+  * å‡½    æ•°ï¼šMPU6050åˆå§‹åŒ–
+  * è¯´    æ˜ï¼šå¯„å­˜å™¨å€¼ä¸æ±Ÿç§‘å¤§æ ‡å‡†åº“ MPU6050_Init å®Œå…¨ç›¸åŒã€‚
+  *           æ ‡å‡†åº“ç‰ˆæœ¬ä¸åšä¸Šç”µé™€èºä»ªé›¶åæ ¡å‡†ï¼Œé›¶åç›´æ¥åœ¨ä¸­æ–­ä¸­æŒ‰å®æµ‹å€¼ä¿®æ­£ã€‚
+  */
+void MPU6050_Init(void)
+{
+	MPU6050_WriteReg(PWR_MGMT_1, 0x01);		//å–æ¶ˆç¡çœ æ¨¡å¼ï¼Œé€‰æ‹©Xè½´é™€èºä»ªä¸ºæ—¶é’Ÿæº
+	HAL_Delay(50);							//ç­‰å¾…ç”µæºç®¡ç†å¯„å­˜å™¨ç”Ÿæ•ˆ
+	MPU6050_WriteReg(PWR_MGMT_2, 0x00);		//æ‰€æœ‰è½´å‡ä¸å¾…æœº
+	MPU6050_WriteReg(SMPLRT_DIV, 0x07);		//é‡‡æ ·ç‡åˆ†é¢‘ï¼š1kHz/(1+7)=125Hz
+	MPU6050_WriteReg(MPU_CONFIG, 0x00);		//é…ç½®DLPF
+	MPU6050_WriteReg(GYRO_CONFIG, 0x18);	//é™€èºä»ªæ»¡é‡ç¨‹ Â±2000Â°/s
+	MPU6050_WriteReg(ACCEL_CONFIG, 0x18);	//åŠ é€Ÿåº¦è®¡æ»¡é‡ç¨‹ Â±16g
+	HAL_Delay(100);
 }
 
-/* ¾²Ö¹Ğ£×¼£º¶à´Î²ÉÑùÍÓÂİÒÇÔ­Ê¼ÖµÇóÆ½¾ù£¬µÃµ½ÁãÆ«£¨¡ã/s£© */
-void MPU6050_CalibrateGyro(void) {
-    MPU6050_Data d;
-    int32_t sum_x = 0, sum_y = 0, sum_z = 0;
-    int i;
+/**
+  * å‡½    æ•°ï¼šMPU6050è·å–æ•°æ®
+  * å‚    æ•°ï¼šAccX AccY AccZ åŠ é€Ÿåº¦è®¡Xã€Yã€Zè½´çš„æ•°æ®ï¼ŒèŒƒå›´ï¼š-32768~32767
+  * å‚    æ•°ï¼šGyroX GyroY GyroZ é™€èºä»ªXã€Yã€Zè½´çš„æ•°æ®ï¼ŒèŒƒå›´ï¼š-32768~32767
+  * è¿” å› å€¼ï¼šæ— 
+  * è¯´    æ˜ï¼šä» ACCEL_XOUT_H å¼€å§‹è¿ç»­è¯»å–14ä¸ªå­—èŠ‚ï¼ˆåŠ é€Ÿåº¦6 + æ¸©åº¦2 + é™€èºä»ª6ï¼‰ï¼Œ
+  *           ä¸æ ‡å‡†åº“æ–°ç‰ˆ MPU6050_GetData ç›¸åŒï¼›æ¸©åº¦æ•°æ®ä¸ä½¿ç”¨ã€‚
+  */
+void MPU6050_GetData(int16_t *AccX, int16_t *AccY, int16_t *AccZ,
+                     int16_t *GyroX, int16_t *GyroY, int16_t *GyroZ)
+{
+	uint8_t Data[14] = {0};
 
-    for (i = 0; i < GYRO_CALIB_SAMPLES; i++) {
-        MPU6050_Read(&d);
-        sum_x += d.Gyro_X;
-        sum_y += d.Gyro_Y;
-        sum_z += d.Gyro_Z;
-        HAL_Delay(2);
-    }
-    //ÕâÀïÏÈÇóºÍ£¬ÏÂÃæÔÙ³ıÒÔÇóºÍ´ÎÊı
+	HAL_I2C_Mem_Read(&hi2c1, MPU6050_ADDR, ACCEL_XOUT_H, I2C_MEMADD_SIZE_8BIT,
+	                 Data, 14, 100);
 
-    GyroOffset_X = (float)sum_x / GYRO_CALIB_SAMPLES / GYRO_SENSITIVITY;
-    GyroOffset_Y = (float)sum_y / GYRO_CALIB_SAMPLES / GYRO_SENSITIVITY;
-    GyroOffset_Z = (float)sum_z / GYRO_CALIB_SAMPLES / GYRO_SENSITIVITY;
-}
+	/*æ•°æ®æ‹¼æ¥ï¼Œé€šè¿‡è¾“å‡ºå‚æ•°è¿”å›*/
+	*AccX = (int16_t)((Data[0] << 8) | Data[1]);		//åŠ é€Ÿåº¦è®¡Xè½´
+	*AccY = (int16_t)((Data[2] << 8) | Data[3]);		//åŠ é€Ÿåº¦è®¡Yè½´
+	*AccZ = (int16_t)((Data[4] << 8) | Data[5]);		//åŠ é€Ÿåº¦è®¡Zè½´
 
-void MPU6050_Process(void) {
-    static uint32_t last_ms = 0;
-    uint32_t now;
-    float dt;
-    float ax, ay, az;
-    float gx, gy, gz;
-    float alpha;
+													//Data[6]å’ŒData[7]ä¸ºæ¸©åº¦æ•°æ®ï¼Œæ­¤å¤„ä¸ç”¨
 
-    MPU6050_Read(&mpu_data);
-
-    // µÚ0ĞĞ£º¼ÓËÙ¶È X Öá
-    ax = mpu_data.Accel_X / ACCEL_SENSITIVITY ;
-
-    // µÚ1ĞĞ£º¼ÓËÙ¶È Y Öá
-    ay = mpu_data.Accel_Y / ACCEL_SENSITIVITY;
-    
-
-    // µÚ2ĞĞ£º¼ÓËÙ¶È Z Öá
-    az = mpu_data.Accel_Z / ACCEL_SENSITIVITY;
-
-    //ÁéÃô¶ÈµÈÓÚ32768/Á¿³Ì
-    // µÚ3ĞĞ£ºÍÓÂİÒÇ X Öá£¨µ¥Î» ¡ã/s£©£¬¼õÈ¥¾²Ö¹ÁãÆ«
-    gx = (float)mpu_data.Gyro_X / GYRO_SENSITIVITY - GyroOffset_X;
-
-    // µÚ4ĞĞ£ºÍÓÂİÒÇ Y Öá
-    gy = (float)mpu_data.Gyro_Y / GYRO_SENSITIVITY - GyroOffset_Y;
-
-    // µÚ5ĞĞ£ºÍÓÂİÒÇ Z Öá
-    gz = (float)mpu_data.Gyro_Z / GYRO_SENSITIVITY - GyroOffset_Z;
-
-    // ÓÃÕæÊµÊ±¼ä¼ä¸ô»ı·Ö£¬²»ÔÙĞ´ËÀ 0.05s
-    now = timer_ms;
-    dt = (float)(now - last_ms) / 1000.0f;
-    last_ms = now;
-    if (dt <= 0.0f || dt > 0.2f) {
-        dt = 0.01f;   // Ê×´Îµ÷ÓÃ»òÒì³£Ê±°´ 10ms (100Hz) ´¦Àí
-    }
-
-    /* Óë½­¿Æ´óÒ»ÖÂ£ºAngleAcc = -atan2(AX, AZ)/¦Ğ*180 + 0.5£¨atan2 ¶ÔÁ¿³ÌËõ·Å²»Ãô¸Ğ£© */
-    AngleAcc = -atan2f(ax, az) / 3.14159265f * 180.0f + 0.5f;
-
-    AngleGyro = Angle + gy * dt;
-
-    // Ò»½×»¥²¹ÂË²¨£º10ms ÖÜÆÚÏÂµÈĞ§½­¿Æ´ó Alpha = 0.01
-    alpha = dt / (ANGLE_FILTER_TAU + dt);
-    Angle = alpha * AngleAcc + (1.0f - alpha) * AngleGyro;
-		
-    
-
-    (void)ay;
-    (void)gx;
-    (void)gz;
-
-    //°Ñ±äÁ¿Ç¿ÖÆ×ª»»Îª void ÀàĞÍ£¬ÒâË¼ÊÇ"ÎÒÉùÃ÷ÁËÕâ¸ö±äÁ¿£¬µ«¹ÊÒâ²»ÓÃËü"
+	*GyroX = (int16_t)((Data[8] << 8) | Data[9]);		//é™€èºä»ªXè½´
+	*GyroY = (int16_t)((Data[10] << 8) | Data[11]);	//é™€èºä»ªYè½´
+	*GyroZ = (int16_t)((Data[12] << 8) | Data[13]);	//é™€èºä»ªZè½´
 }

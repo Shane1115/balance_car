@@ -1,199 +1,81 @@
 #include "key.h"
-#include "main.h"
-#include "tim.h"
-#include "oled.h"
-#include "usart.h"
-#include <string.h>
-#include <stdio.h>
 
- KeyObj key1,key2;
+/*å…¨å±€å˜é‡ï¼Œç”¨äºå­˜å‚¨æŒ‰é”®é”®ç */
+uint8_t Key_Num;
 
-static KeyObj *key_map[] = { &key1, &key2 };
-static const uint16_t key_pins[] = { KEY1_Pin, KEY2_Pin };
-
+/**
+  * å‡½    æ•°ï¼šæŒ‰é”®åˆå§‹åŒ–
+  * è¯´    æ˜ï¼šPA2(KEY1)/PA3(KEY2) å·²åœ¨ CubeMX ä¸­é…ç½®ä¸ºä¸Šæ‹‰è¾“å…¥ï¼ˆEXTI ä¸Šå‡æ²¿/ä¸‹é™æ²¿è§¦å‘ï¼‰ï¼Œ
+  *           è¿™é‡Œä¸å†é‡å¤é…ç½®ï¼Œåªæ¸…é”®ç ã€‚æŒ‰é”®æ‰«æé‡‡ç”¨æ±Ÿç§‘å¤§æ ‡å‡†åº“çš„ 20ms å®šæ—¶é‡‡æ ·æ–¹å¼ï¼Œ
+  *           ç”± 1ms çš„ TIM4 ä¸­æ–­è°ƒç”¨ Key_Tick()ã€‚
+  */
 void Key_Init(void)
 {
-    key1.state = UNPRESSED;
-    key1.pin = KEY1_Pin;
-    key1.edge_tick = 0;
-    key1.press_tick = 0;
-    key1.long_fired = 0;
-    key1.pending_short = 0;
-
-    key2.state = UNPRESSED;
-    key2.pin = KEY2_Pin;
-    key2.edge_tick = 0;
-    key2.press_tick = 0;
-    key2.long_fired = 0;
-    key2.pending_short = 0;
-
-}
-//³õÊ¼»¯
-int pwm1 = 0, pwm2 = 0;
-
-/* ÒÔ¸ø¶¨²½³¤µ÷ÕûÕ¼¿Õ±È£¬²¢ÏŞÖÆÔÚ 0 ~ ×Ô¶¯ÖØ×°ÖµÖ®¼ä */
-static void Key_PwmStep(uint32_t channel, int *value, int delta)
-{
-    int v = *value + delta;
-    int max = (int)__HAL_TIM_GET_AUTORELOAD(&htim2);
-
-    if (v < 0) v = 0;
-    if (v > max) v = max;
-
-    *value = v;
-    __HAL_TIM_SET_COMPARE(&htim2, channel, (uint32_t)v);
+	Key_Num = 0;
 }
 
-void Key_EmitEvent(KeyObj *k, KeyEvent ev)
+/**
+  * å‡½    æ•°ï¼šè·å–å…¨å±€å˜é‡å®šä¹‰çš„æŒ‰é”®é”®ç 
+  * å‚    æ•°ï¼šæ— 
+  * è¿” å› å€¼ï¼šæŒ‰é”®é”®ç 
+  */
+uint8_t Key_GetNum(void)
 {
-    if (k == &key1) {
-        switch (ev) {
-        case KEY_EVENT_SHORT:
-            start_flag=1;
-            break;
-        case KEY_EVENT_LONG:
-            // key1 ³¤°´
-            break;
-        case KEY_EVENT_DOUBLE:
-            // key1 Ë«»÷
-            
-            break;
-        default:
-            break;
-        }
-    } else if (k == &key2) {
-        switch (ev) {
-        case KEY_EVENT_SHORT:
-            Key_PwmStep(TIM_CHANNEL_1, &pwm1, -10);
-            break;
-        case KEY_EVENT_LONG:
-            
-            break;
-        case KEY_EVENT_DOUBLE:
-            Key_PwmStep(TIM_CHANNEL_2, &pwm2, -10);
-            break;
-        default:
-            break;
-        }
-    } 
-}
- 
-    
-
-
-
-void Key_Process(KeyObj *k, uint8_t level)  //µ÷ÓÃµÄÊ±ºòÖ±½ÓÌî½á¹¹Ìå±äÁ¿Î»ÖÃºÍÒı½ÅµçÆ½¼´¿É
-{
-    uint32_t now = timer_ms;
-
-    switch (k->state) {
-
-    case UNPRESSED:
-        // ¿ÕÏĞÊ±Èô¼ì²âµ½°´ÏÂÑØÒÑ±» EXTI ÖÃÎª DEBOUNCE_DOWN£¬
-        // ÓÉÏÂÃæµÄ case ´¦Àí£»IDLE ±¾Éí²»×ö¶¯×÷
-        break;
-
-    case DEBOUNCE_DOWN:
-        // Á¬Ğø 20ms µçÆ½ÈÔÎª°´ÏÂ£¬²ÅÈ·ÈÏ°´ÏÂ
-        if (level == 0) {
-            if (now - k->edge_tick >= 20) {
-                k->state = PRESSED;
-                k->press_tick = now;
-                k->long_fired = 0;
-            }
-        } else {
-            if (k->pending_short) {
-                k->state = WAIT_DOUBLE;   // »Øµ½Ë«»÷´°¿Ú£¬±£Áô pending_short
-            } else {
-                k->state = UNPRESSED;
-                k->pending_short = 0;
-            }  // ¶¶¶¯£¬¶ªÆú
-        }
-        break;
-
-    case PRESSED:
-        // °´×¡ÆÚ¼ä¼ì²â³¤°´
-        if (level == 0) {
-            if (!k->long_fired && (now - k->press_tick >= 800)) {  //·ÀÖ¹´¥·¢Á½´Î³¤°´
-                k->long_fired = 1;
-                k->pending_short = 0;
-                Key_EmitEvent(k, KEY_EVENT_LONG);
-                   //Êµ¼ÊÉÏÊÇ°´ÏÂ820ºÁÃë¼ÇÎª³¤°´
-                
-
-            }
-        } else {
-            // ËÉ¿ªÑØ³öÏÖ£¬½øÈëËÉ¿ªÏû¶¶
-            k->state =DEBOUNCE_UP;
-            k->edge_tick = now;
-        }
-        break;
-
-    case DEBOUNCE_UP:
-        if (level != 0) {
-            if (now - k->edge_tick >= 20) {
-                // ËÉ¿ªÒÑÈ·ÈÏ
-                if (!k->long_fired) {
-                    // Î´´¥·¢³¤°´ ¡ú ÕâÊÇÒ»¸ö¶Ì°´ºòÑ¡
-                    if (k->pending_short) {
-                        Key_EmitEvent(k, KEY_EVENT_DOUBLE);
-                        // ÉÏÒ»¸ö¶Ì°´»¹ÔÚË«»÷´°¿ÚÄÚ ¡ú Ë«»÷³ÉÁ¢
-                        k->pending_short = 0;
-                        
-                        k->state = UNPRESSED;
-                    } else {
-                        k->pending_short = 1;
-                        k->edge_tick = now;   // Ë«»÷´°¿ÚÆğµã
-                        k->state = WAIT_DOUBLE;
-                    }
-                } else {
-                    // ÒÑ¾­·¢¹ı³¤°´£¬ËÉ¿ª²»ÔÙ²¹·¢¶Ì°´£¬³¤°´ÖÃÁãÊ±»úÊÇÏÂ´ÎÅĞ¶Ï°´ÏÂÊ±
-                    k->pending_short = 0;
-                    k->state = UNPRESSED;
-                }
-            }
-        } else {
-            k->state = PRESSED;   // ¶¶¶¯£¬»Øµ½°´×¡×´Ì¬
-        }
-        break;
-
-    case WAIT_DOUBLE:
-        // Ë«»÷´°¿Ú£¨Èç 300ms£©ÄÚÃ»ÓĞµÚ¶ş´Î°´ÏÂ ¡ú ¶Ì°´³ÉÁ¢
-        if (now - k->edge_tick >= 300) {
-            k->pending_short = 0;
-            Key_EmitEvent(k, KEY_EVENT_SHORT);
-            k->state = UNPRESSED;
-        }
-        // Èô´°¿ÚÄÚÓÖ³öÏÖ°´ÏÂÑØ£¬EXTI »á°Ñ state ÖÃÎª DEBOUNCE_DOWN£¬
-        // µÚ¶ş´Î°´ÏÂ±»È·ÈÏºó£¬pending_short ÈÔÎª 1£¬ËÉ¿ªÊ±¼´ÅĞ¶¨ DOUBLE
-        break;
-    }
+	uint8_t Temp;
+	if (Key_Num)			//å¦‚æœå…¨å±€å˜é‡çš„é”®ç ä¸ä¸º0
+	{
+		/*è¯»å–é”®ç å¹¶è¯»åæ¸…é›¶*/
+		Temp = Key_Num;
+		Key_Num = 0;
+		return Temp;
+	}
+	return 0;				//æ²¡æœ‰æŒ‰é”®ï¼Œé»˜è®¤è¿”å›0
 }
 
-
-void HAL_GPIO_EXTI_Callback(uint16_t pin)
+/**
+  * å‡½    æ•°ï¼šè·å–æŒ‰é”®çŠ¶æ€
+  * å‚    æ•°ï¼šæ— 
+  * è¿” å› å€¼ï¼šæœ‰æŒ‰é”®æŒ‰ä¸‹ï¼Œç›´æ¥è¿”å›é”®ç ï¼ˆéé˜»å¡ï¼‰ï¼Œæ²¡æœ‰æŒ‰é”®æŒ‰ä¸‹ï¼Œè¿”å›0
+  */
+uint8_t Key_GetState(void)
 {
-    uint32_t now = timer_ms;
-    uint8_t i;
+	if (HAL_GPIO_ReadPin(KEY1_GPIO_Port, KEY1_Pin) == GPIO_PIN_RESET)	//KEY1å¼•è„šä¸º0
+	{
+		return 1;		//ç›´æ¥è¿”å›é”®ç 1
+	}
+	if (HAL_GPIO_ReadPin(KEY2_GPIO_Port, KEY2_Pin) == GPIO_PIN_RESET)	//KEY2å¼•è„šä¸º0
+	{
+		return 2;		//ç›´æ¥è¿”å›é”®ç 2
+	}
+	return 0;			//æ²¡æœ‰æŒ‰é”®æŒ‰ä¸‹ï¼Œé»˜è®¤è¿”å›0
+}
 
-    for (i = 0; i < sizeof(key_map) / sizeof(key_map[0]); i++) {
-        if (pin == key_pins[i]) {
-            KeyObj *k = key_map[i];
-            uint8_t level = HAL_GPIO_ReadPin(GPIOA, k->pin);
+/**
+  * å‡½    æ•°ï¼šç”¨äºé©±åŠ¨æŒ‰é”®æ¨¡å—è¿è¡Œçš„è‡ªå®šä¹‰æŒ‰é”®å®šæ—¶å‡½æ•°
+  * å‚    æ•°ï¼šæ— 
+  * è¿” å› å€¼ï¼šæ— 
+  * æ³¨æ„äº‹é¡¹ï¼šæ­¤å‡½æ•°å¿…é¡»åœ¨ä¸»ç¨‹åºä¸­æ¯éš”1msè‡ªåŠ¨æ‰§è¡Œä¸€æ¬¡ï¼ˆæœ¬å·¥ç¨‹åœ¨ TIM4 å›è°ƒä¸­è°ƒç”¨ï¼‰
+  */
+void Key_Tick(void)
+{
+	/*é™æ€å˜é‡é»˜è®¤åˆå€¼ä¸º0ï¼Œå‡½æ•°é€€å‡ºåä¿ç•™å€¼å’Œå­˜å‚¨ç©ºé—´*/
+	static uint8_t Count;					//ç”¨äºè®¡æ¬¡åˆ†é¢‘
+	static uint8_t CurrState, PrevState;	//ä¿å­˜æŒ‰é”®æœ¬æ¬¡çŠ¶æ€å’Œä¸Šæ¬¡çŠ¶æ€
 
-            if (level == 0) {  
-                if (k->state == UNPRESSED || k->state == WAIT_DOUBLE){
-                    k->edge_tick = now;
-                    k->state = DEBOUNCE_DOWN;
-                }            // °´ÏÂÑØ
-                
-            } else {                       // ËÉ¿ªÑØ
-                if (k->state == PRESSED) {
-                    k->edge_tick = now;
-                    k->state = DEBOUNCE_UP;
-                }
-            }
-            break;
-        }
-    }
+	Count ++;			//è®¡æ¬¡è‡ªå¢
+	if (Count >= 20)	//è®¡æ¬¡20æ¬¡ï¼Œå³æ¯éš”20msè¿›ä¸€æ¬¡
+	{
+		Count = 0;		//è®¡æ¬¡æ¸…é›¶ï¼Œä¾¿äºä¸‹æ¬¡è®¡æ¬¡
+
+		/*è·å–æŒ‰é”®çš„æœ¬æ¬¡çŠ¶æ€å’Œä¸Šæ¬¡çŠ¶æ€*/
+		PrevState = CurrState;			//è·å–ä¸Šæ¬¡çŠ¶æ€
+		CurrState = Key_GetState();		//è·å–æœ¬æ¬¡çŠ¶æ€
+
+		/*æœ¬æ¬¡é”®ç ä¸º0ä¸”ä¸Šæ¬¡é”®ç ä¸ä¸º0ï¼Œå³æ£€æµ‹åˆ°æŒ‰é”®æ¾æ‰‹ç¬é—´*/
+		if (CurrState == 0 && PrevState != 0)
+		{
+			/*å°†ä¸Šæ¬¡çŠ¶æ€çš„é”®ç å¤åˆ¶ç»™å…¨å±€å˜é‡ï¼Œåç»­è¯»å–æ­¤å˜é‡å³å¯å¾—çŸ¥å“ªä¸ªæŒ‰é”®æŒ‰ä¸‹äº†*/
+			Key_Num = PrevState;
+		}
+	}
 }

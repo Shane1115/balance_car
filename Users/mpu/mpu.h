@@ -5,36 +5,21 @@
 
 extern I2C_HandleTypeDef hi2c1;
 
-#define MPU6050_ADDR   (0x68 << 1)  // HAL¿âÊ¹ÓÃ8Î»µØÖ·
-#define SMPLRT_DIV     0x19
-#define PWR_MGMT_1     0x6B
-#define PWR_MGMT_2     0x6C
-#define MPU_CONFIG     0x1A
-#define ACCEL_CONFIG   0x1C
-#define GYRO_CONFIG    0x1B
-#define ACCEL_XOUT_H   0x3B
+#define MPU6050_ADDR        (0x68 << 1)  // HALåº“ä½¿ç”¨8ä½åœ°å€
+#define SMPLRT_DIV          0x19
+#define PWR_MGMT_1          0x6B
+#define PWR_MGMT_2          0x6C
+#define MPU_CONFIG          0x1A
+#define ACCEL_CONFIG        0x1C
+#define GYRO_CONFIG         0x1B
+#define ACCEL_XOUT_H        0x3B
 
-// Óë½­¿Æ´ó±ê×¼¿âÒ»ÖÂ£º¡À16g Á¿³ÌÏÂ£¬1g = 32768/16 = 2048 LSB
-#define ACCEL_SENSITIVITY  2048.0f
-// Óë½­¿Æ´ó±ê×¼¿âÒ»ÖÂ£º¡À2000¡ã/s Á¿³ÌÏÂ£¬1¡ã/s = 32768/2000 = 16.4 LSB
-#define GYRO_SENSITIVITY   16.4f
-
-typedef struct {
-    int16_t Accel_X, Accel_Y, Accel_Z;
-    int16_t Gyro_X, Gyro_Y, Gyro_Z;
-} MPU6050_Data;
+/* å¯„å­˜å™¨é…ç½®ä¸Žæ±Ÿç§‘å¤§æ ‡å‡†åº“ MPU6050_Init é€é¡¹ä¸€è‡´ï¼š
+   é‡‡æ ·çŽ‡åˆ†é¢‘ 0x07ï¼ˆ125Hzï¼‰ã€DLPF 0x00ã€é™€èžºä»ª Â±2000Â°/sï¼ˆ0x18ï¼‰ã€åŠ é€Ÿåº¦ Â±16gï¼ˆ0x18ï¼‰ã€‚
+   è§’åº¦æ¢ç®—ç”± main.c ä¸­çš„ TIM4 ä¸­æ–­å®Œæˆï¼ˆä¸Žæ ‡å‡†åº“ main.c ç›¸åŒï¼‰ï¼Œæœ¬æ¨¡å—åªè´Ÿè´£è¯»å†™ã€‚ */
 
 void MPU6050_Init(void);
-void MPU6050_Read(MPU6050_Data *d);
-void MPU6050_CalibrateGyro(void);
-void MPU6050_Process(void);
-
-extern float AngleAcc;
-extern float AngleGyro;
-extern float Angle;
-extern int num;
-extern MPU6050_Data mpu_data;
-/* ¾²Ö¹Ð£×¼±¸µÃµ½µÄÍÓÂÝÒÇÁãÆ«£¬µ¥Î» ¡ã/s */
-extern float GyroOffset_X, GyroOffset_Y, GyroOffset_Z;
+void MPU6050_GetData(int16_t *AccX, int16_t *AccY, int16_t *AccZ,
+                     int16_t *GyroX, int16_t *GyroY, int16_t *GyroZ);
 
 #endif
